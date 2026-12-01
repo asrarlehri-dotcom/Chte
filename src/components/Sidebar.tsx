@@ -28,6 +28,7 @@ import {
   LogOut,
   HelpCircle,
   Landmark,
+  Fingerprint,
   LucideIcon,
 } from "lucide-react";
 
@@ -625,6 +626,25 @@ export function Sidebar() {
           label: "Results & Reports",
           module: MODULES.BS_GAZETTE,
           icon: FileText,
+        },
+      ],
+    },
+    {
+      title: "ATTENDANCE & BIOMETRICS",
+      items: [
+        {
+          key: "attendance-students",
+          href: "/bs/attendance",
+          label: "Attendance Students",
+          module: MODULES.BS_ATTENDANCE,
+          icon: ClipboardCheck,
+        },
+        {
+          key: "attendance-staff",
+          href: "/bs/staff-attendance",
+          label: "Attendance Staff",
+          module: MODULES.BS_ATTENDANCE,
+          icon: Fingerprint,
         },
       ],
     },

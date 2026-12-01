@@ -74,6 +74,9 @@ model College {
   systemSettings  SystemSetting[]
   expenses        Expense[]
   auditLogs       AuditLog[]
+  attendances       Attendance[]
+  staffAttendances  StaffAttendance[]
+  biometricProfiles BiometricProfile[]
 
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
@@ -156,10 +159,11 @@ model Faculty {
   collegeId       String?
   college         College?       @relation(fields: [collegeId], references: [id], onDelete: Cascade)
 
-  courses         Course[]
-  timetables      Timetable[]
-  examDuties      ExamDuty[]
-  createdAt       DateTime       @default(now())
+  courses           Course[]
+  timetables        Timetable[]
+  examDuties        ExamDuty[]
+  staffAttendances  StaffAttendance[]
+  createdAt         DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
 }
 
@@ -481,18 +485,28 @@ model Timetable {
 }
 
 model Attendance {
-  id              String         @id @default(uuid())
-  studentId       String
-  student         Student        @relation(fields: [studentId], references: [id])
-  date            DateTime
-  status          String         // PRESENT, ABSENT, LEAVE
-  classSectionId  String?        // For Intermediate
-  courseId        String?        // For BS
-  course          Course?        @relation(fields: [courseId], references: [id])
-  educationLevel  String?        // "INTERMEDIATE" | "BS"
-  isActive        Boolean        @default(true)
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
+  id                 String         @id @default(uuid())
+  studentId          String
+  student            Student        @relation(fields: [studentId], references: [id])
+  date               DateTime
+  status             String         // PRESENT, ABSENT, LEAVE
+  classSectionId     String?        // For Intermediate
+  courseId           String?        // For BS (optional; null when full-day class attendance)
+  course             Course?        @relation(fields: [courseId], references: [id])
+  programId          String?
+  session            String?
+  semester           Int?
+  educationLevel     String?        // "INTERMEDIATE" | "BS"
+  verificationMethod String         @default("MANUAL") // "MANUAL" | "FINGERPRINT" | "FACE"
+  remarks            String?
+  checkInTime        String?
+  confidenceScore    Float?
+  markedBy           String?
+  collegeId          String?
+  college            College?       @relation(fields: [collegeId], references: [id], onDelete: SetNull)
+  isActive           Boolean        @default(true)
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
 }
 
 model Course {
@@ -708,4 +722,45 @@ model Expense {
   isActive      Boolean  @default(true) // For soft delete
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
+}
+
+model StaffAttendance {
+  id                 String   @id @default(uuid())
+  facultyId          String
+  faculty            Faculty  @relation(fields: [facultyId], references: [id], onDelete: Cascade)
+  date               DateTime
+  status             String   // PRESENT, ABSENT, LEAVE
+  verificationMethod String   @default("MANUAL") // "MANUAL" | "FINGERPRINT" | "FACE"
+  checkInTime        String?
+  checkOutTime       String?
+  remarks            String?
+  confidenceScore    Float?
+  markedBy           String?
+  staffCategory      String?  // "TEACHING" | "NON_TEACHING"
+  collegeId          String?
+  college            College? @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  isActive           Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+model BiometricProfile {
+  id                    String    @id @default(uuid())
+  subjectType           String    // "STUDENT" | "STAFF"
+  subjectId             String
+  collegeId             String?
+  college               College?  @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  faceDescriptorJson    String?
+  facePhotoUrl          String?
+  faceUpdatedAt         DateTime?
+  webauthnCredentialId  String?
+  webauthnPublicKey     String?
+  webauthnCounter       Int       @default(0)
+  fingerprintTemplateId String?
+  fingerprintEnrolledAt DateTime?
+  isActive              Boolean   @default(true)
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@unique([subjectType, subjectId])
 }
