@@ -19,6 +19,8 @@ export interface FingerprintVerifyResult {
   name?: string;
   code?: string;
   credentialId?: string;
+  fingerprintTemplateId?: string;
+  clientDataJSON?: string;
   mode?: "WEBAUTHN_SENSOR" | "USB_BRIDGE";
   error?: string;
 }
@@ -191,12 +193,18 @@ export async function verifyFingerprintAssertion(
       };
     }
 
+    const assertionResponse = assertion.response as AuthenticatorAssertionResponse;
+    const clientDataJSON = assertionResponse?.clientDataJSON
+      ? uint8ArrayToBase64Url(new Uint8Array(assertionResponse.clientDataJSON))
+      : undefined;
+
     return {
       ok: true,
       subjectId: matched.subjectId,
       name: matched.name,
       code: matched.code,
       credentialId: matched.credentialId || scannedId,
+      clientDataJSON,
       mode: "WEBAUTHN_SENSOR",
     };
   } catch (err) {
@@ -259,6 +267,7 @@ export async function scanExternalUsbFingerprint(
       name: matched.name,
       code: matched.code,
       credentialId: scannedTemplate,
+      fingerprintTemplateId: scannedTemplate,
       mode: "USB_BRIDGE",
     };
   } catch {

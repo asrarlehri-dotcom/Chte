@@ -38,6 +38,7 @@ type NavItem = {
   label: string;
   badge?: string;
   module?: string;
+  roles?: string[];
   icon?: LucideIcon;
 };
 
@@ -488,6 +489,7 @@ export function Sidebar() {
 
   const isVisible = (item: NavItem): boolean => {
     if (role === "SUPER_ADMIN" || role === "CHTE_ADMIN") return true;
+    if (item.roles && !item.roles.includes(role)) return false;
     if (!item.module) return true;
     return can(item.module, ACTIONS.VIEW);
   };
@@ -644,6 +646,7 @@ export function Sidebar() {
           href: "/bs/staff-attendance",
           label: "Attendance Staff",
           module: MODULES.BS_ATTENDANCE,
+          roles: ["CHTE_ADMIN", "SUPER_ADMIN", "COLLEGE_ADMIN", "ADMIN", "PRINCIPAL", "BS_CONTROLLER"],
           icon: Fingerprint,
         },
       ],

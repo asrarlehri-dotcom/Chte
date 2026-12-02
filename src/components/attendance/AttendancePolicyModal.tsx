@@ -268,6 +268,50 @@ export default function AttendancePolicyModal({
               </div>
             </label>
 
+            <label className="flex items-start gap-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={draft.requireConcernedFacultyAuth}
+                onChange={(e) =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    requireConcernedFacultyAuth: e.target.checked,
+                  }))
+                }
+                className="mt-0.5 w-4 h-4 rounded accent-indigo-600"
+              />
+              <div>
+                <div className="font-bold text-slate-800">
+                  Require Concerned Faculty ID for Class Attendance
+                </div>
+                <div className="text-[11px] text-slate-500">
+                  Locks Manual A/P/L, Fingerprint &amp; Face class attendance to the assigned teacher&apos;s ID or inline Faculty verification.
+                </div>
+              </div>
+            </label>
+
+            <label className="flex items-start gap-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={draft.allowAdminClassOverride}
+                onChange={(e) =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    allowAdminClassOverride: e.target.checked,
+                  }))
+                }
+                className="mt-0.5 w-4 h-4 rounded accent-indigo-600"
+              />
+              <div>
+                <div className="font-bold text-slate-800">
+                  Allow Admin Emergency Override on Teacher Classes
+                </div>
+                <div className="text-[11px] text-slate-500">
+                  Lets Principal/Admin save a teacher&apos;s class register without verifying the teacher&apos;s Faculty ID.
+                </div>
+              </div>
+            </label>
+
             <div>
               <label className="block font-bold text-slate-700 mb-1">
                 Face Recognition Match Threshold ({Math.round(draft.faceMatchThreshold * 100)}%)

@@ -39,6 +39,9 @@ interface OfficialAttendancePrintSheetProps {
   reportTitle: string;
   scopeSubtitle: string;
   dateLabel: string;
+  concernedFacultyName?: string | null;
+  concernedFacultyDesignation?: string | null;
+  markedByLabel?: string | null;
   dailyRows?: DailyPrintRow[];
   analyticsRows?: AnalyticsPrintRow[];
 }
@@ -64,6 +67,9 @@ export default function OfficialAttendancePrintSheet({
   reportTitle,
   scopeSubtitle,
   dateLabel,
+  concernedFacultyName,
+  concernedFacultyDesignation,
+  markedByLabel,
   dailyRows = [],
   analyticsRows = [],
 }: OfficialAttendancePrintSheetProps) {
@@ -105,6 +111,15 @@ export default function OfficialAttendancePrintSheet({
           <div className="text-xs font-semibold text-slate-700 print:text-black">
             {scopeSubtitle} • {dateLabel}
           </div>
+          {(concernedFacultyName || markedByLabel) && (
+            <div className="text-[11px] font-bold text-slate-800 print:text-black pt-0.5">
+              {concernedFacultyName
+                ? `Concerned Faculty: ${concernedFacultyName}${concernedFacultyDesignation ? ` (${concernedFacultyDesignation})` : ""}`
+                : ""}
+              {concernedFacultyName && markedByLabel ? " • " : ""}
+              {markedByLabel ? `Verified By: ${markedByLabel}` : ""}
+            </div>
+          )}
         </div>
         <div className="w-20 shrink-0 text-right text-[10px] font-sans font-bold text-slate-600 print:text-black">
           <div>Printed:</div>
@@ -262,7 +277,11 @@ export default function OfficialAttendancePrintSheet({
         <div className="space-y-1">
           <div className="border-b border-black h-6 w-4/5 mx-auto" />
           <div className="font-bold text-black">
-            {subjectType === "STUDENT" ? "Class In-Charge / Lecturer" : "Establishment / Admin Clerk"}
+            {subjectType === "STUDENT"
+              ? concernedFacultyName
+                ? `Concerned Faculty: ${concernedFacultyName}`
+                : "Class In-Charge / Lecturer"
+              : "Establishment / Admin Clerk"}
           </div>
         </div>
         <div className="space-y-1">

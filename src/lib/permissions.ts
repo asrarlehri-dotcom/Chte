@@ -61,12 +61,40 @@ export const ROLES = {
   BS_CONTROLLER: "BS_CONTROLLER",
   BS_FACULTY:    "BS_FACULTY",
   INTER_FACULTY: "INTER_FACULTY",
+  FACULTY:       "FACULTY",
   PRINCIPAL:     "PRINCIPAL",
   STUDENT:       "STUDENT",
   GUEST:         "GUEST",
 } as const;
 
 export type RoleKey = typeof ROLES[keyof typeof ROLES];
+
+const ATTENDANCE_FACULTY_ACTIONS = new Set<string>([
+  "VIEW",
+  "ADD",
+  "EDIT",
+  "PRINT",
+  "EXPORT",
+  "DOWNLOAD",
+]);
+
+function hasDefaultFacultyAttendancePermission(
+  role: string,
+  module: string,
+  action: string
+): boolean {
+  if (!ATTENDANCE_FACULTY_ACTIONS.has(action)) return false;
+  if (role === ROLES.BS_FACULTY) {
+    return module === MODULES.BS_ATTENDANCE;
+  }
+  if (role === ROLES.INTER_FACULTY) {
+    return module === MODULES.INTER_ATTENDANCE || module === MODULES.BS_ATTENDANCE;
+  }
+  if (role === ROLES.FACULTY || role === "TEACHER") {
+    return module === MODULES.BS_ATTENDANCE || module === MODULES.INTER_ATTENDANCE;
+  }
+  return false;
+}
 
 // ─── Server-side permission checker ──────────────────────────────────────────
 import { prisma } from "@/lib/prisma";
@@ -107,6 +135,10 @@ export async function checkPermission(
     }
 
     if (role === ROLES.BS_CONTROLLER && module.startsWith("BS.")) {
+      return true;
+    }
+
+    if (hasDefaultFacultyAttendancePermission(role, module, action)) {
       return true;
     }
 
@@ -156,6 +188,8 @@ export async function getPermissionsForRole(
           if (role === ROLES.PRINCIPAL) {
             map[key] = true;
           } else if (role === ROLES.BS_CONTROLLER && mod.startsWith("BS.")) {
+            map[key] = true;
+          } else if (hasDefaultFacultyAttendancePermission(role, mod, act)) {
             map[key] = true;
           } else {
             map[key] = false;

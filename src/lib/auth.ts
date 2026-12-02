@@ -11,6 +11,7 @@ export const VALID_ROLES = [
   "BS_CONTROLLER",
   "BS_FACULTY",
   "INTER_FACULTY",
+  "FACULTY",
   "PRINCIPAL",
   "STUDENT",
 ] as const;
@@ -91,6 +92,7 @@ export const authOptions: NextAuthOptions = {
           email:       user.email,
           name:        user.name,
           role:        user.role,
+          facultyId:   user.faculty?.id || null,
           collegeId:   user.collegeId || null,
           collegeName: user.college?.name || null,
           collegeLogo: safeLogo,
@@ -105,6 +107,7 @@ export const authOptions: NextAuthOptions = {
       if (user) {
         token.role        = (user as any).role;
         token.id          = user.id;
+        token.facultyId   = (user as any).facultyId || null;
         token.collegeId   = (user as any).collegeId;
         token.collegeName = (user as any).collegeName;
         const logo = (user as any).collegeLogo;
@@ -122,6 +125,7 @@ export const authOptions: NextAuthOptions = {
       if (session.user) {
         (session.user as any).role        = token.role;
         (session.user as any).id          = token.id;
+        (session.user as any).facultyId   = token.facultyId || null;
         (session.user as any).collegeId   = token.collegeId;
         (session.user as any).collegeName = token.collegeName;
         (session.user as any).collegeLogo = token.collegeLogo;

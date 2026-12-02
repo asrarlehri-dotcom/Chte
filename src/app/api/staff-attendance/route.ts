@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getSyncedStaffDirectory } from "@/lib/attendance-sync";
 import { getCollegeAttendancePolicy } from "@/lib/attendance-policy-server";
+import { getFacultyForSessionUser, isFacultyOnlyRole } from "@/lib/attendance-class-auth";
 import {
   AttendanceStatus,
   VerificationMethod,
@@ -11,9 +12,11 @@ import {
 } from "@/lib/attendance-policy";
 
 interface SessionUserMeta {
+  id?: string;
   name?: string | null;
   email?: string | null;
   role?: string;
+  facultyId?: string | null;
   collegeId?: string | null;
 }
 
@@ -201,6 +204,12 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
     const user = session.user as SessionUserMeta;
+    if (isFacultyOnlyRole(user.role)) {
+      return NextResponse.json(
+        { error: "Staff attendance register can only be saved by Admin, Principal, or Controller." },
+        { status: 403 }
+      );
+    }
     const body = (await request.json()) as {
       date?: string;
       records?: Array<{
@@ -291,6 +300,16 @@ export async function PATCH(request: Request) {
       remarks?: string;
       action?: "CHECKIN" | "CHECKOUT";
     };
+
+    if (isFacultyOnlyRole(user.role)) {
+      const ownFac = await getFacultyForSessionUser(user);
+      if (!ownFac || ownFac.id !== body.facultyId) {
+        return NextResponse.json(
+          { error: "Faculty accounts can only mark biometric check-in for their own profile." },
+          { status: 403 }
+        );
+      }
+    }
 
     if (!body.facultyId || !body.method) {
       return NextResponse.json({ error: "facultyId and verification method required" }, { status: 400 });

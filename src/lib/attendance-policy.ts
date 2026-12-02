@@ -21,6 +21,8 @@ export interface AttendancePolicyConfig {
   studentMethods: AttendanceMethodConfig;
   staffMethods: AttendanceMethodConfig;
   allowAdminLeaveOverride: boolean;
+  requireConcernedFacultyAuth: boolean;
+  allowAdminClassOverride: boolean;
   faceMatchThreshold: number;
   scannerBridgeUrl: string;
   autoSyncOnLoad: boolean;
@@ -79,6 +81,8 @@ export const DEFAULT_ATTENDANCE_POLICY: AttendancePolicyConfig = {
   studentMethods: { manual: true, fingerprint: true, face: true },
   staffMethods: { manual: true, fingerprint: true, face: true },
   allowAdminLeaveOverride: true,
+  requireConcernedFacultyAuth: true,
+  allowAdminClassOverride: false,
   faceMatchThreshold: 0.84,
   scannerBridgeUrl: "http://localhost:8989",
   autoSyncOnLoad: true,
@@ -149,6 +153,12 @@ export function normalizeAttendancePolicy(raw: unknown): AttendancePolicyConfig 
     staffMethods,
     allowAdminLeaveOverride:
       typeof obj.allowAdminLeaveOverride === "boolean" ? obj.allowAdminLeaveOverride : true,
+    requireConcernedFacultyAuth:
+      typeof obj.requireConcernedFacultyAuth === "boolean"
+        ? obj.requireConcernedFacultyAuth
+        : true,
+    allowAdminClassOverride:
+      typeof obj.allowAdminClassOverride === "boolean" ? obj.allowAdminClassOverride : false,
     faceMatchThreshold,
     scannerBridgeUrl:
       typeof obj.scannerBridgeUrl === "string" && obj.scannerBridgeUrl.trim()

@@ -42,7 +42,7 @@ export async function POST(request: Request) {
   try {
     const session = await getServerSession(authOptions);
     const user = session?.user as SessionUserMeta | undefined;
-    const allowedRoles = ["CHTE_ADMIN", "COLLEGE_ADMIN", "SUPER_ADMIN", "ADMIN", "PRINCIPAL", "BS_CONTROLLER", "BS_FACULTY", "INTER_FACULTY"];
+    const allowedRoles = ["CHTE_ADMIN", "COLLEGE_ADMIN", "SUPER_ADMIN", "ADMIN", "PRINCIPAL", "BS_CONTROLLER"];
     if (!session || !user?.role || !allowedRoles.includes(user.role)) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }

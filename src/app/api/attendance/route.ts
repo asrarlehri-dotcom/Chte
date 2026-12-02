@@ -10,14 +10,12 @@ import {
   VerificationMethod,
   canAcceptAttendanceMethod,
 } from "@/lib/attendance-policy";
-
-interface SessionUserMeta {
-  id?: string;
-  name?: string | null;
-  email?: string | null;
-  role?: string;
-  collegeId?: string | null;
-}
+import {
+  SessionUserContext,
+  authorizeClassAttendanceAction,
+  isFacultyOnlyRole,
+  resolveClassConcernedContext,
+} from "@/lib/attendance-class-auth";
 
 function formatCurrentTimeLabel(): string {
   return new Date().toLocaleTimeString("en-US", {
@@ -44,13 +42,36 @@ function extractPhotoFromCustomFields(customFields?: string | null): string | nu
   return null;
 }
 
+function buildClassAttendanceScopeWhere(params: {
+  courseId?: string | null;
+  subjectId?: string | null;
+  timetableId?: string | null;
+}) {
+  if (params.courseId) {
+    return {
+      courseId: params.courseId,
+      ...(params.timetableId ? { timetableId: params.timetableId } : {}),
+    };
+  }
+  if (params.subjectId) {
+    return {
+      subjectId: params.subjectId,
+      ...(params.timetableId ? { timetableId: params.timetableId } : {}),
+    };
+  }
+  return {
+    courseId: null,
+    subjectId: null,
+  };
+}
+
 export async function GET(request: Request) {
   try {
     const session = await getServerSession(authOptions);
     if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    const user = session.user as SessionUserMeta;
+    const user = session.user as SessionUserContext;
     const isCentral = user.role === "CHTE_ADMIN" || user.role === "SUPER_ADMIN";
     const { searchParams } = new URL(request.url);
 
@@ -61,27 +82,87 @@ export async function GET(request: Request) {
     const semesterNum = semesterParam ? parseInt(semesterParam, 10) : 0;
     const rawCourseId = searchParams.get("courseId") || "";
     const courseId = rawCourseId && rawCourseId !== "DAILY_CLASS" ? rawCourseId : "";
+    const subjectId = searchParams.get("subjectId") || "";
+    const timetableId = searchParams.get("timetableId") || "";
+    const facultyIdParam = searchParams.get("facultyId") || "";
     const groupId = searchParams.get("groupId") || "";
     const dateStr = searchParams.get("date") || new Date().toISOString().split("T")[0];
     const mode = searchParams.get("mode") || "daily";
     const wantMeta = searchParams.get("meta") === "1";
     const doSync = searchParams.get("sync") !== "false";
+    const facultyAuthToken =
+      request.headers.get("x-faculty-auth-token") || searchParams.get("facultyAuthToken") || "";
 
     const collegeId =
       searchParams.get("collegeId") ||
       (!isCentral ? user.collegeId || null : null);
 
+    const [policy, classCtx] = await Promise.all([
+      getCollegeAttendancePolicy(collegeId),
+      resolveClassConcernedContext({
+        educationLevel,
+        courseId: courseId || null,
+        subjectId: subjectId || null,
+        timetableId: timetableId || null,
+        facultyId: facultyIdParam || null,
+      }),
+    ]);
+
+    const viewAuth = await authorizeClassAttendanceAction({
+      sessionUser: user,
+      classCtx,
+      policy,
+      action: "VIEW",
+      facultyAuthToken,
+    });
+
+    const isClassScoped = Boolean(classCtx.courseId || classCtx.subjectId || classCtx.timetableId);
+    if (!viewAuth.allowed) {
+      if (isFacultyOnlyRole(user.role) && !isClassScoped) {
+        return NextResponse.json({
+          records: [],
+          analytics: [],
+          policy,
+          syncSummary: { syncedStudentsCount: 0, syncedEnrollmentsCount: 0, totalApprovedAdmissions: 0 },
+          classContext: {
+            courseId: null,
+            subjectId: null,
+            timetableId: null,
+            courseTitle: null,
+            programId: null,
+            programName: null,
+            concernedFaculty: null,
+            canMarkAttendance: false,
+            requiresFacultyAuth: false,
+            requiresClassSelection: true,
+            markBlockReason: viewAuth.error || "Select one of your assigned classes.",
+            actingFacultyName: null,
+          },
+        });
+      }
+      return NextResponse.json({ error: viewAuth.error || "Access denied" }, { status: viewAuth.statusCode || 403 });
+    }
+
+    const markAuth = await authorizeClassAttendanceAction({
+      sessionUser: user,
+      classCtx,
+      policy,
+      action: "MARK",
+      facultyAuthToken,
+    });
+
+    const effectiveProgramForSync =
+      (programId && programId !== "ALL" ? programId : classCtx.programId) || undefined;
+
     const syncSummary = doSync
       ? await syncApprovedAdmissionsToStudents(collegeId, {
           educationLevel,
-          ...(programId && programId !== "ALL" ? { programId } : {}),
+          ...(effectiveProgramForSync ? { programId: effectiveProgramForSync } : {}),
           ...(sessionFilter && sessionFilter !== "ALL" ? { session: sessionFilter } : {}),
         })
       : { syncedStudentsCount: 0, syncedEnrollmentsCount: 0, totalApprovedAdmissions: 0 };
 
-    const policy = await getCollegeAttendancePolicy(collegeId);
-
-    // Build student cohort matching filters
+    // Build student cohort matching class or cohort filters
     let cohortStudents: Array<{
       id: string;
       rollNumber: string;
@@ -97,13 +178,67 @@ export async function GET(request: Request) {
     }> = [];
 
     if (educationLevel === "BS" && courseId) {
-      let enrollments = await prisma.enrollment.findMany({
+      const course = await prisma.course.findUnique({
+        where: { id: courseId },
+        select: { id: true, semester: true, programId: true, session: true },
+      });
+
+      if (course) {
+        const matchingStudents = await prisma.student.findMany({
+          where: {
+            isActive: true,
+            educationLevel: "BS",
+            ...(collegeId ? { collegeId } : {}),
+            programId: course.programId,
+            OR: [
+              { currentSemester: course.semester },
+              { currentSemester: { gte: course.semester } },
+            ],
+            ...(course.session && course.session !== "ALL"
+              ? {
+                  AND: [
+                    {
+                      OR: [
+                        { session: course.session },
+                        { session: { contains: course.session } },
+                      ],
+                    },
+                  ],
+                }
+              : {}),
+          },
+          select: { id: true },
+        });
+
+        const existingEnrollments = await prisma.enrollment.findMany({
+          where: { courseId: course.id },
+          select: { studentId: true },
+        });
+        const enrolledSet = new Set(existingEnrollments.map((e) => e.studentId));
+        const missingStudents = matchingStudents.filter((s) => !enrolledSet.has(s.id));
+
+        if (missingStudents.length > 0) {
+          await prisma.enrollment.createMany({
+            data: missingStudents.map((st) => ({
+              studentId: st.id,
+              courseId: course.id,
+              semester: course.semester,
+              status: "ACTIVE",
+              isActive: true,
+            })),
+            skipDuplicates: true,
+          });
+        }
+      }
+
+      const enrollments = await prisma.enrollment.findMany({
         where: {
           courseId,
           status: "ACTIVE",
           student: {
             isActive: true,
             ...(collegeId ? { collegeId } : {}),
+            ...(programId && programId !== "ALL" ? { programId } : {}),
           },
         },
         include: {
@@ -116,68 +251,6 @@ export async function GET(request: Request) {
           },
         },
       });
-
-      if (enrollments.length === 0) {
-        const course = await prisma.course.findUnique({
-          where: { id: courseId },
-          select: { id: true, semester: true, programId: true, session: true },
-        });
-        if (course) {
-          const matchingStudents = await prisma.student.findMany({
-            where: {
-              isActive: true,
-              educationLevel: "BS",
-              ...(collegeId ? { collegeId } : {}),
-              programId: course.programId,
-              OR: [
-                { currentSemester: course.semester },
-                { currentSemester: { gte: course.semester } },
-              ],
-              ...(course.session && course.session !== "ALL"
-                ? {
-                    AND: [
-                      {
-                        OR: [
-                          { session: course.session },
-                          { session: { contains: course.session } },
-                        ],
-                      },
-                    ],
-                  }
-                : {}),
-            },
-          });
-
-          if (matchingStudents.length > 0) {
-            await prisma.enrollment.createMany({
-              data: matchingStudents.map((st) => ({
-                studentId: st.id,
-                courseId: course.id,
-                semester: course.semester,
-                status: "ACTIVE",
-                isActive: true,
-              })),
-              skipDuplicates: true,
-            });
-            enrollments = await prisma.enrollment.findMany({
-              where: {
-                courseId,
-                status: "ACTIVE",
-                student: { isActive: true, ...(collegeId ? { collegeId } : {}) },
-              },
-              include: {
-                student: {
-                  include: {
-                    user: { select: { name: true } },
-                    program: { select: { id: true, name: true } },
-                    group: { select: { id: true, name: true } },
-                  },
-                },
-              },
-            });
-          }
-        }
-      }
 
       cohortStudents = enrollments.map((e) => ({
         id: e.student.id,
@@ -193,13 +266,26 @@ export async function GET(request: Request) {
         customFields: e.student.customFields,
       }));
     } else {
+      let resolvedGroupId = groupId && groupId !== "ALL" ? groupId : "";
+      let resolvedProgId = programId && programId !== "ALL" ? programId : "";
+      if (educationLevel === "INTERMEDIATE" && subjectId) {
+        const subj = await prisma.subject.findUnique({
+          where: { id: subjectId },
+          include: { group: { select: { id: true, programId: true } } },
+        });
+        if (subj?.group) {
+          resolvedGroupId = resolvedGroupId || subj.group.id;
+          resolvedProgId = resolvedProgId || subj.group.programId;
+        }
+      }
+
       const list = await prisma.student.findMany({
         where: {
           isActive: true,
           educationLevel,
           ...(collegeId ? { collegeId } : {}),
-          ...(programId && programId !== "ALL" ? { programId } : {}),
-          ...(groupId && groupId !== "ALL" ? { groupId } : {}),
+          ...(resolvedProgId ? { programId: resolvedProgId } : {}),
+          ...(resolvedGroupId ? { groupId: resolvedGroupId } : {}),
           ...(semesterNum > 0 ? { currentSemester: semesterNum } : {}),
           ...(sessionFilter && sessionFilter !== "ALL"
             ? {
@@ -234,6 +320,26 @@ export async function GET(request: Request) {
 
     cohortStudents.sort((a, b) => compareRollNumbers(a.rollNumber, b.rollNumber));
     const studentIds = cohortStudents.map((s) => s.id);
+    const classScopeWhere = buildClassAttendanceScopeWhere({
+      courseId: courseId || null,
+      subjectId: subjectId || null,
+      timetableId: timetableId || null,
+    });
+
+    const classContextMeta = {
+      courseId: classCtx.courseId,
+      subjectId: classCtx.subjectId,
+      timetableId: classCtx.timetableId,
+      courseTitle: classCtx.courseTitle,
+      programId: classCtx.programId,
+      programName: classCtx.programName,
+      concernedFaculty: classCtx.concernedFaculty,
+      canMarkAttendance: markAuth.allowed,
+      requiresFacultyAuth: Boolean(markAuth.requiresFacultyAuth),
+      requiresClassSelection: false,
+      markBlockReason: markAuth.allowed ? null : markAuth.error || null,
+      actingFacultyName: markAuth.allowed ? markAuth.markedByLabel : null,
+    };
 
     // ANALYTICS MODE
     if (mode === "analytics") {
@@ -249,6 +355,8 @@ export async function GET(request: Request) {
               studentId: { in: studentIds },
               educationLevel,
               ...(courseId ? { courseId } : {}),
+              ...(subjectId ? { subjectId } : {}),
+              ...(timetableId ? { timetableId } : {}),
               date: { gte: fromDate, lte: toDate },
             },
           })
@@ -291,7 +399,14 @@ export async function GET(request: Request) {
         };
       });
 
-      return NextResponse.json({ analytics, policy, syncSummary, from: fromStr, to: toStr });
+      return NextResponse.json({
+        analytics,
+        policy,
+        syncSummary,
+        classContext: classContextMeta,
+        from: fromStr,
+        to: toStr,
+      });
     }
 
     // DAILY MODE
@@ -305,7 +420,7 @@ export async function GET(request: Request) {
               isActive: true,
               studentId: { in: studentIds },
               educationLevel,
-              ...(courseId ? { courseId } : { courseId: null }),
+              ...classScopeWhere,
               date: { gte: startOfDay, lte: endOfDay },
             },
           })
@@ -353,6 +468,7 @@ export async function GET(request: Request) {
         remarks: att?.remarks || "",
         checkInTime: att?.checkInTime || null,
         confidenceScore: att?.confidenceScore ?? null,
+        markedBy: att?.markedBy || null,
         hasFace: Boolean(faceDescriptor && faceDescriptor.length > 0),
         faceDescriptor,
         hasFingerprint: Boolean(bio?.webauthnCredentialId || bio?.fingerprintTemplateId),
@@ -362,7 +478,12 @@ export async function GET(request: Request) {
     });
 
     if (wantMeta) {
-      return NextResponse.json({ records, policy, syncSummary });
+      return NextResponse.json({
+        records,
+        policy,
+        syncSummary,
+        classContext: classContextMeta,
+      });
     }
     return NextResponse.json(records);
   } catch (error) {
@@ -377,11 +498,15 @@ export async function POST(request: Request) {
     if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    const user = session.user as SessionUserMeta;
+    const user = session.user as SessionUserContext;
     const body = (await request.json()) as {
       educationLevel?: string;
       date?: string;
       courseId?: string;
+      subjectId?: string;
+      timetableId?: string;
+      facultyId?: string;
+      facultyAuthToken?: string;
       programId?: string;
       session?: string;
       semester?: number | string;
@@ -400,14 +525,45 @@ export async function POST(request: Request) {
     const dateStr = body.date;
     const rawCourseId = body.courseId || "";
     const courseId = rawCourseId && rawCourseId !== "DAILY_CLASS" ? rawCourseId : null;
+    const subjectId = body.subjectId || null;
+    const timetableId = body.timetableId || null;
     const records = body.records;
+    const facultyAuthToken =
+      request.headers.get("x-faculty-auth-token") || body.facultyAuthToken || null;
 
     if (!dateStr || !Array.isArray(records)) {
       return NextResponse.json({ error: "Missing date or records" }, { status: 400 });
     }
 
-    const collegeId = user.collegeId || null;
+    const classCtx = await resolveClassConcernedContext({
+      educationLevel,
+      courseId,
+      subjectId,
+      timetableId,
+      facultyId: body.facultyId || null,
+    });
+
+    const collegeId = user.collegeId || classCtx.collegeId || null;
     const policy = await getCollegeAttendancePolicy(collegeId);
+
+    const authCheck = await authorizeClassAttendanceAction({
+      sessionUser: user,
+      classCtx,
+      policy,
+      action: "MARK",
+      facultyAuthToken,
+    });
+
+    if (!authCheck.allowed) {
+      return NextResponse.json(
+        {
+          error: authCheck.error,
+          requiresFacultyAuth: authCheck.requiresFacultyAuth,
+          concernedFaculty: authCheck.concernedFaculty,
+        },
+        { status: authCheck.statusCode || 403 }
+      );
+    }
 
     for (const r of records) {
       const method: VerificationMethod = r.verificationMethod || "MANUAL";
@@ -423,6 +579,12 @@ export async function POST(request: Request) {
     const midDay = new Date(`${dateStr}T12:00:00.000Z`);
     const targetStudentIds = records.map((r) => r.studentId);
     const parsedSem = body.semester ? parseInt(String(body.semester), 10) : null;
+    const classScopeWhere = buildClassAttendanceScopeWhere({
+      courseId,
+      subjectId,
+      timetableId,
+    });
+    const resolvedFacultyId = classCtx.concernedFaculty?.id || authCheck.actingFacultyId || null;
 
     await prisma.$transaction(async (tx) => {
       if (targetStudentIds.length > 0) {
@@ -430,7 +592,7 @@ export async function POST(request: Request) {
           where: {
             studentId: { in: targetStudentIds },
             educationLevel,
-            ...(courseId ? { courseId } : { courseId: null }),
+            ...classScopeWhere,
             date: { gte: startOfDay, lte: endOfDay },
           },
         });
@@ -444,21 +606,34 @@ export async function POST(request: Request) {
             date: midDay,
             educationLevel,
             courseId,
-            programId: body.programId && body.programId !== "ALL" ? body.programId : null,
+            subjectId,
+            timetableId,
+            facultyId: resolvedFacultyId,
+            programId:
+              body.programId && body.programId !== "ALL"
+                ? body.programId
+                : classCtx.programId || null,
             session: body.session && body.session !== "ALL" ? body.session : null,
             semester: parsedSem && !Number.isNaN(parsedSem) ? parsedSem : null,
             verificationMethod: r.verificationMethod || "MANUAL",
             remarks: r.remarks?.trim() || null,
             checkInTime: r.checkInTime || (r.status === "PRESENT" ? formatCurrentTimeLabel() : null),
             confidenceScore: typeof r.confidenceScore === "number" ? r.confidenceScore : null,
-            markedBy: user.name || user.email || "Staff",
+            markedBy: authCheck.markedByLabel,
+            markedByFacultyId: authCheck.actingFacultyId,
+            markedByUserId: authCheck.actingUserId,
             collegeId,
           })),
         });
       }
     });
 
-    return NextResponse.json({ success: true, count: records.length });
+    return NextResponse.json({
+      success: true,
+      count: records.length,
+      markedBy: authCheck.markedByLabel,
+      facultyId: resolvedFacultyId,
+    });
   } catch (error) {
     console.error("POST /api/attendance error:", error);
     return NextResponse.json({ error: "Failed to save student attendance" }, { status: 500 });
@@ -471,12 +646,16 @@ export async function PATCH(request: Request) {
     if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    const user = session.user as SessionUserMeta;
+    const user = session.user as SessionUserContext;
     const body = (await request.json()) as {
       studentId: string;
       educationLevel?: string;
       date?: string;
       courseId?: string;
+      subjectId?: string;
+      timetableId?: string;
+      facultyId?: string;
+      facultyAuthToken?: string;
       programId?: string;
       session?: string;
       semester?: number | string;
@@ -490,9 +669,44 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: "studentId and verification method required" }, { status: 400 });
     }
 
-    const collegeId = user.collegeId || null;
+    const rawCourseId = body.courseId || "";
+    const courseId = rawCourseId && rawCourseId !== "DAILY_CLASS" ? rawCourseId : null;
+    const subjectId = body.subjectId || null;
+    const timetableId = body.timetableId || null;
+    const educationLevel = body.educationLevel || "BS";
+    const facultyAuthToken =
+      request.headers.get("x-faculty-auth-token") || body.facultyAuthToken || null;
+
+    const classCtx = await resolveClassConcernedContext({
+      educationLevel,
+      courseId,
+      subjectId,
+      timetableId,
+      facultyId: body.facultyId || null,
+    });
+
+    const collegeId = user.collegeId || classCtx.collegeId || null;
     const policy = await getCollegeAttendancePolicy(collegeId);
     const status: AttendanceStatus = body.status || "PRESENT";
+
+    const authCheck = await authorizeClassAttendanceAction({
+      sessionUser: user,
+      classCtx,
+      policy,
+      action: "MARK",
+      facultyAuthToken,
+    });
+
+    if (!authCheck.allowed) {
+      return NextResponse.json(
+        {
+          error: authCheck.error,
+          requiresFacultyAuth: authCheck.requiresFacultyAuth,
+          concernedFaculty: authCheck.concernedFaculty,
+        },
+        { status: authCheck.statusCode || 403 }
+      );
+    }
 
     const policyCheck = canAcceptAttendanceMethod(policy, "STUDENT", body.method, status);
     if (!policyCheck.allowed) {
@@ -503,17 +717,20 @@ export async function PATCH(request: Request) {
     const startOfDay = new Date(`${dateStr}T00:00:00.000Z`);
     const endOfDay = new Date(`${dateStr}T23:59:59.999Z`);
     const midDay = new Date(`${dateStr}T12:00:00.000Z`);
-    const rawCourseId = body.courseId || "";
-    const courseId = rawCourseId && rawCourseId !== "DAILY_CLASS" ? rawCourseId : null;
-    const educationLevel = body.educationLevel || "BS";
     const parsedSem = body.semester ? parseInt(String(body.semester), 10) : null;
     const checkInTime = formatCurrentTimeLabel();
+    const classScopeWhere = buildClassAttendanceScopeWhere({
+      courseId,
+      subjectId,
+      timetableId,
+    });
+    const resolvedFacultyId = classCtx.concernedFaculty?.id || authCheck.actingFacultyId || null;
 
     const existing = await prisma.attendance.findFirst({
       where: {
         studentId: body.studentId,
         educationLevel,
-        ...(courseId ? { courseId } : { courseId: null }),
+        ...classScopeWhere,
         date: { gte: startOfDay, lte: endOfDay },
       },
     });
@@ -527,7 +744,12 @@ export async function PATCH(request: Request) {
             checkInTime,
             confidenceScore: typeof body.confidenceScore === "number" ? body.confidenceScore : null,
             remarks: body.remarks?.trim() || existing.remarks,
-            markedBy: user.name || user.email || "Biometric Kiosk",
+            facultyId: resolvedFacultyId,
+            subjectId,
+            timetableId,
+            markedBy: authCheck.markedByLabel,
+            markedByFacultyId: authCheck.actingFacultyId,
+            markedByUserId: authCheck.actingUserId,
           },
         })
       : await prisma.attendance.create({
@@ -537,19 +759,32 @@ export async function PATCH(request: Request) {
             date: midDay,
             educationLevel,
             courseId,
-            programId: body.programId && body.programId !== "ALL" ? body.programId : null,
+            subjectId,
+            timetableId,
+            facultyId: resolvedFacultyId,
+            programId:
+              body.programId && body.programId !== "ALL"
+                ? body.programId
+                : classCtx.programId || null,
             session: body.session && body.session !== "ALL" ? body.session : null,
             semester: parsedSem && !Number.isNaN(parsedSem) ? parsedSem : null,
             verificationMethod: body.method,
             checkInTime,
             confidenceScore: typeof body.confidenceScore === "number" ? body.confidenceScore : null,
             remarks: body.remarks?.trim() || null,
-            markedBy: user.name || user.email || "Biometric Kiosk",
+            markedBy: authCheck.markedByLabel,
+            markedByFacultyId: authCheck.actingFacultyId,
+            markedByUserId: authCheck.actingUserId,
             collegeId,
           },
         });
 
-    return NextResponse.json({ success: true, record, checkInTime });
+    return NextResponse.json({
+      success: true,
+      record,
+      checkInTime,
+      markedBy: authCheck.markedByLabel,
+    });
   } catch (error) {
     console.error("PATCH /api/attendance error:", error);
     return NextResponse.json({ error: "Failed to check in student" }, { status: 500 });

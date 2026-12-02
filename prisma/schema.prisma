@@ -159,11 +159,12 @@ model Faculty {
   collegeId       String?
   college         College?       @relation(fields: [collegeId], references: [id], onDelete: Cascade)
 
-  courses           Course[]
-  timetables        Timetable[]
-  examDuties        ExamDuty[]
-  staffAttendances  StaffAttendance[]
-  createdAt         DateTime       @default(now())
+  courses            Course[]
+  timetables         Timetable[]
+  examDuties         ExamDuty[]
+  staffAttendances   StaffAttendance[]
+  studentAttendances Attendance[]
+  createdAt          DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
 }
 
@@ -479,6 +480,7 @@ model Timetable {
   college         College?       @relation(fields: [collegeId], references: [id], onDelete: Cascade)
 
   datesheets      Datesheet[]
+  attendances     Attendance[]
   isActive        Boolean        @default(true)
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
@@ -491,8 +493,13 @@ model Attendance {
   date               DateTime
   status             String         // PRESENT, ABSENT, LEAVE
   classSectionId     String?        // For Intermediate
+  subjectId          String?        // Intermediate subject reference
   courseId           String?        // For BS (optional; null when full-day class attendance)
   course             Course?        @relation(fields: [courseId], references: [id])
+  facultyId          String?        // Concerned Faculty ID assigned to this class
+  faculty            Faculty?       @relation(fields: [facultyId], references: [id], onDelete: SetNull)
+  timetableId        String?        // Optional Timetable lecture slot ID
+  timetable          Timetable?     @relation(fields: [timetableId], references: [id], onDelete: SetNull)
   programId          String?
   session            String?
   semester           Int?
@@ -502,6 +509,8 @@ model Attendance {
   checkInTime        String?
   confidenceScore    Float?
   markedBy           String?
+  markedByFacultyId  String?        // Authorizing Faculty ID used to apply attendance
+  markedByUserId     String?        // Authorizing User ID
   collegeId          String?
   college            College?       @relation(fields: [collegeId], references: [id], onDelete: SetNull)
   isActive           Boolean        @default(true)

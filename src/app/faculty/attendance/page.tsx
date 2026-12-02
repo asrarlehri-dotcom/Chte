@@ -1,12 +1,22 @@
 "use client";
 
 import { useState } from "react";
+import { useSession } from "next-auth/react";
 import { ClipboardCheck, UserCheck } from "lucide-react";
 import StudentAttendancePortal from "@/components/attendance/StudentAttendancePortal";
 import StaffAttendancePortal from "@/components/attendance/StaffAttendancePortal";
 
+const FACULTY_ONLY_ROLES = new Set(["FACULTY", "BS_FACULTY", "INTER_FACULTY", "TEACHER"]);
+
 export default function UnifiedFacultyAttendanceHubPage() {
+  const { data: session } = useSession();
+  const role = ((session?.user as { role?: string } | undefined)?.role || "").toUpperCase();
+  const isFacultyOnly = FACULTY_ONLY_ROLES.has(role);
   const [section, setSection] = useState<"STUDENTS" | "STAFF">("STUDENTS");
+
+  if (isFacultyOnly) {
+    return <StudentAttendancePortal />;
+  }
 
   return (
     <div className="space-y-4">

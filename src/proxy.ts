@@ -6,9 +6,9 @@ import type { NextRequest } from "next/server";
 const ROUTE_ROLES: Record<string, string[]> = {
   "/chte":                  ["CHTE_ADMIN", "SUPER_ADMIN"],
   "/admin":                 ["CHTE_ADMIN", "SUPER_ADMIN", "COLLEGE_ADMIN"],
-  "/intermediate":          ["CHTE_ADMIN", "SUPER_ADMIN", "COLLEGE_ADMIN", "INTER_FACULTY", "PRINCIPAL"],
-  "/bs":                    ["CHTE_ADMIN", "SUPER_ADMIN", "COLLEGE_ADMIN", "BS_CONTROLLER", "BS_FACULTY", "PRINCIPAL", "STUDENT"],
-  "/faculty":               ["CHTE_ADMIN", "SUPER_ADMIN", "COLLEGE_ADMIN", "BS_FACULTY", "INTER_FACULTY"],
+  "/intermediate":          ["CHTE_ADMIN", "SUPER_ADMIN", "COLLEGE_ADMIN", "INTER_FACULTY", "FACULTY", "TEACHER", "PRINCIPAL"],
+  "/bs":                    ["CHTE_ADMIN", "SUPER_ADMIN", "COLLEGE_ADMIN", "BS_CONTROLLER", "BS_FACULTY", "FACULTY", "TEACHER", "PRINCIPAL", "STUDENT"],
+  "/faculty":               ["CHTE_ADMIN", "SUPER_ADMIN", "COLLEGE_ADMIN", "BS_CONTROLLER", "PRINCIPAL", "BS_FACULTY", "INTER_FACULTY", "FACULTY", "TEACHER"],
   "/student":               ["STUDENT"],
   "/dashboard":             [], // all authenticated
 };
