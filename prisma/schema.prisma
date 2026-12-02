@@ -77,6 +77,15 @@ model College {
   attendances       Attendance[]
   staffAttendances  StaffAttendance[]
   biometricProfiles BiometricProfile[]
+  libraryBooks      LibraryBook[]
+  libraryMembers    LibraryMember[]
+  libraryIssues     LibraryIssue[]
+  hostelBuildings   HostelBuilding[]
+  hostelRooms       HostelRoom[]
+  hostelAllotments  HostelAllotment[]
+  hostelFees        HostelFee[]
+  hostelVisitors    HostelVisitor[]
+  hostelComplaints  HostelComplaint[]
 
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
@@ -137,9 +146,10 @@ model Department {
   faculty   Faculty[]
   courses   Course[]
   timetables Timetable[]
-  datesheets Datesheet[]
-  expenses  Expense[]
-  createdAt DateTime  @default(now())
+  datesheets   Datesheet[]
+  expenses     Expense[]
+  libraryBooks LibraryBook[]
+  createdAt    DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 }
 
@@ -164,6 +174,9 @@ model Faculty {
   examDuties         ExamDuty[]
   staffAttendances   StaffAttendance[]
   studentAttendances Attendance[]
+  libraryMembers     LibraryMember[]
+  libraryIssues      LibraryIssue[]
+  wardenHostels      HostelBuilding[]
   createdAt          DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
 }
@@ -257,9 +270,14 @@ model Student {
   enrollments     Enrollment[]
   marks           Marks[]
   results         Result[]
-  statuses        StudentStatus[]
-  promotions      Promotion[]
-  isActive        Boolean        @default(true)
+  statuses          StudentStatus[]
+  promotions        Promotion[]
+  libraryMembers    LibraryMember[]
+  libraryIssues     LibraryIssue[]
+  hostelAllotments  HostelAllotment[]
+  hostelFees        HostelFee[]
+  hostelComplaints  HostelComplaint[]
+  isActive          Boolean        @default(true)
   
   collegeId       String?
   college         College?       @relation(fields: [collegeId], references: [id], onDelete: Cascade)
@@ -772,4 +790,266 @@ model BiometricProfile {
   updatedAt             DateTime  @updatedAt
 
   @@unique([subjectType, subjectId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// LIBRARY MANAGEMENT SYSTEM
+// ─────────────────────────────────────────────────────────────────────────────
+
+model LibraryBook {
+  id              String         @id @default(uuid())
+  accessionNo     String
+  title           String
+  author          String
+  isbn            String?
+  publisher       String?
+  edition         String?
+  publishYear     Int?
+  category        String         @default("TEXTBOOK") // TEXTBOOK, REFERENCE, RESEARCH, LITERATURE, MAGAZINE, THESIS, ISLAMIC, GENERAL
+  subject         String?
+  language        String         @default("English")
+  rackNo          String?
+  shelfNo         String?
+  totalCopies     Int            @default(1)
+  availableCopies Int            @default(1)
+  price           Float?         @default(0)
+  condition       String         @default("GOOD") // GOOD, FAIR, DAMAGED, LOST
+  description     String?
+  departmentId    String?
+  department      Department?    @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  collegeId       String?
+  college         College?       @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  issues          LibraryIssue[]
+  isActive        Boolean        @default(true)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@unique([collegeId, accessionNo])
+  @@index([collegeId, category])
+}
+
+model LibraryMember {
+  id              String         @id @default(uuid())
+  cardNumber      String
+  memberType      String         // "STUDENT" | "FACULTY"
+  studentId       String?
+  student         Student?       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  facultyId       String?
+  faculty         Faculty?       @relation(fields: [facultyId], references: [id], onDelete: Cascade)
+  maxBooksAllowed Int            @default(3)
+  borrowDaysLimit Int            @default(14)
+  status          String         @default("ACTIVE") // ACTIVE, SUSPENDED, CLEARED
+  validUntil      DateTime?
+  remarks         String?
+  collegeId       String?
+  college         College?       @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  issues          LibraryIssue[]
+  isActive        Boolean        @default(true)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@unique([collegeId, cardNumber])
+  @@index([collegeId, memberType])
+  @@index([studentId])
+  @@index([facultyId])
+}
+
+model LibraryIssue {
+  id            String        @id @default(uuid())
+  issueNumber   String
+  bookId        String
+  book          LibraryBook   @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  memberId      String
+  member        LibraryMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  studentId     String?
+  student       Student?      @relation(fields: [studentId], references: [id], onDelete: SetNull)
+  facultyId     String?
+  faculty       Faculty?      @relation(fields: [facultyId], references: [id], onDelete: SetNull)
+  issueDate     DateTime      @default(now())
+  dueDate       DateTime
+  returnDate    DateTime?
+  status        String        @default("ISSUED") // ISSUED, RETURNED, OVERDUE, LOST
+  renewCount    Int           @default(0)
+  dailyFineRate Float         @default(20)
+  fineAmount    Float         @default(0)
+  finePaid      Boolean       @default(false)
+  fineWaived    Boolean       @default(false)
+  feeId         String?
+  remarks       String?
+  issuedBy      String?
+  returnedTo    String?
+  collegeId     String?
+  college       College?      @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  isActive      Boolean       @default(true)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@index([collegeId, status])
+  @@index([bookId])
+  @@index([memberId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// HOSTEL MANAGEMENT SYSTEM
+// ─────────────────────────────────────────────────────────────────────────────
+
+model HostelBuilding {
+  id                 String            @id @default(uuid())
+  name               String            // e.g. "Bolan Boys Hostel"
+  code               String            // e.g. "BBH-1"
+  genderType         String            @default("MALE") // MALE, FEMALE, STAFF
+  wardenName         String?
+  wardenPhone        String?
+  wardenFacultyId    String?
+  wardenFaculty      Faculty?          @relation(fields: [wardenFacultyId], references: [id], onDelete: SetNull)
+  address            String?
+  totalFloors        Int               @default(2)
+  defaultMonthlyRent Float             @default(3000)
+  defaultMessFee     Float             @default(6500)
+  securityDeposit    Float             @default(5000)
+  collegeId          String?
+  college            College?          @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  rooms              HostelRoom[]
+  allotments         HostelAllotment[]
+  complaints         HostelComplaint[]
+  isActive           Boolean           @default(true)
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  @@unique([collegeId, code])
+}
+
+model HostelRoom {
+  id          String            @id @default(uuid())
+  hostelId    String
+  hostel      HostelBuilding    @relation(fields: [hostelId], references: [id], onDelete: Cascade)
+  roomNumber  String
+  floor       String            @default("Ground Floor")
+  roomType    String            @default("TRIPLE") // SINGLE, DOUBLE, TRIPLE, DORMITORY
+  capacity    Int               @default(3)
+  monthlyRent Float?
+  facilities  String?
+  status      String            @default("AVAILABLE") // AVAILABLE, FULL, MAINTENANCE, RESERVED
+  collegeId   String?
+  college     College?          @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  allotments  HostelAllotment[]
+  complaints  HostelComplaint[]
+  isActive    Boolean           @default(true)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@unique([hostelId, roomNumber])
+  @@index([collegeId, hostelId])
+}
+
+model HostelAllotment {
+  id                    String         @id @default(uuid())
+  allotmentNo           String
+  hostelId              String
+  hostel                HostelBuilding @relation(fields: [hostelId], references: [id], onDelete: Cascade)
+  roomId                String
+  room                  HostelRoom     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  studentId             String
+  student               Student        @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  bedNumber             String?
+  allotmentDate         DateTime       @default(now())
+  vacateDate            DateTime?
+  status                String         @default("ACTIVE") // ACTIVE, VACATED, SUSPENDED
+  monthlyRent           Float          @default(3000)
+  messSubscribed        Boolean        @default(true)
+  monthlyMessFee        Float          @default(6500)
+  securityDeposit       Float          @default(5000)
+  depositPaid           Boolean        @default(false)
+  emergencyContactName  String?
+  emergencyContactPhone String?
+  homeDistrict          String?
+  remarks               String?
+  allottedBy            String?
+  collegeId             String?
+  college               College?       @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  feeRecords            HostelFee[]
+  visitors              HostelVisitor[]
+  isActive              Boolean        @default(true)
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+
+  @@unique([collegeId, allotmentNo])
+  @@index([collegeId, status])
+  @@index([studentId])
+  @@index([roomId])
+}
+
+model HostelFee {
+  id             String          @id @default(uuid())
+  allotmentId    String
+  allotment      HostelAllotment @relation(fields: [allotmentId], references: [id], onDelete: Cascade)
+  studentId      String
+  student        Student         @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  month          String          // e.g. "2026-12"
+  roomRent       Float           @default(0)
+  messCharges    Float           @default(0)
+  utilityCharges Float           @default(0)
+  fineAmount     Float           @default(0)
+  totalAmount    Float           @default(0)
+  dueDate        DateTime
+  status         String          @default("UNPAID") // UNPAID, PAID, WAIVED
+  paidAt         DateTime?
+  receiptNo      String?
+  feeId          String?
+  remarks        String?
+  collegeId      String?
+  college        College?        @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  isActive       Boolean         @default(true)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@unique([allotmentId, month])
+  @@index([collegeId, month, status])
+}
+
+model HostelVisitor {
+  id           String          @id @default(uuid())
+  hostelId     String?
+  allotmentId  String
+  allotment    HostelAllotment @relation(fields: [allotmentId], references: [id], onDelete: Cascade)
+  visitorName  String
+  relation     String?
+  visitorCnic  String?
+  visitorPhone String?
+  purpose      String?
+  visitDate    DateTime        @default(now())
+  checkInTime  String
+  checkOutTime String?
+  approvedBy   String?
+  collegeId    String?
+  college      College?        @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  isActive     Boolean         @default(true)
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  @@index([collegeId, visitDate])
+}
+
+model HostelComplaint {
+  id              String         @id @default(uuid())
+  hostelId        String
+  hostel          HostelBuilding @relation(fields: [hostelId], references: [id], onDelete: Cascade)
+  roomId          String?
+  room            HostelRoom?    @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  studentId       String?
+  student         Student?       @relation(fields: [studentId], references: [id], onDelete: SetNull)
+  category        String         @default("MAINTENANCE") // ELECTRICAL, PLUMBING, FURNITURE, MESS, INTERNET, DISCIPLINE, OTHER
+  title           String
+  description     String?
+  priority        String         @default("MEDIUM") // LOW, MEDIUM, HIGH, URGENT
+  status          String         @default("OPEN") // OPEN, IN_PROGRESS, RESOLVED, CLOSED
+  resolvedAt      DateTime?
+  resolutionNotes String?
+  collegeId       String?
+  college         College?       @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  isActive        Boolean        @default(true)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@index([collegeId, status])
 }

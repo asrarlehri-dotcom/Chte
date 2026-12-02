@@ -29,6 +29,8 @@ import {
   HelpCircle,
   Landmark,
   Fingerprint,
+  Library,
+  BedDouble,
   LucideIcon,
 } from "lucide-react";
 
@@ -648,6 +650,25 @@ export function Sidebar() {
           module: MODULES.BS_ATTENDANCE,
           roles: ["CHTE_ADMIN", "SUPER_ADMIN", "COLLEGE_ADMIN", "ADMIN", "PRINCIPAL", "BS_CONTROLLER"],
           icon: Fingerprint,
+        },
+      ],
+    },
+    {
+      title: "CAMPUS FACILITIES",
+      items: [
+        {
+          key: "library-management",
+          href: "/bs/library",
+          label: "Library Management",
+          module: MODULES.BS_LIBRARY,
+          icon: Library,
+        },
+        {
+          key: "hostel-management",
+          href: "/bs/hostel",
+          label: "Hostel Management",
+          module: MODULES.BS_HOSTEL,
+          icon: BedDouble,
         },
       ],
     },

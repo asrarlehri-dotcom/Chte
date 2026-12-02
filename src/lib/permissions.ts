@@ -27,6 +27,8 @@ export const MODULES = {
   BS_GAZETTE:        "BS.GAZETTE",
   BS_STUDENT_ACTIONS:"BS.STUDENT_ACTIONS",
   BS_GRADUATION:     "BS.GRADUATION",
+  BS_LIBRARY:        "BS.LIBRARY",
+  BS_HOSTEL:         "BS.HOSTEL",
   // Admin
   ADMIN_USERS:        "ADMIN.USERS",
   ADMIN_PERMISSIONS:  "ADMIN.PERMISSIONS",
@@ -83,6 +85,16 @@ function hasDefaultFacultyAttendancePermission(
   module: string,
   action: string
 ): boolean {
+  if (
+    action === "VIEW" &&
+    module === MODULES.BS_LIBRARY &&
+    (role === ROLES.BS_FACULTY ||
+      role === ROLES.INTER_FACULTY ||
+      role === ROLES.FACULTY ||
+      role === "TEACHER")
+  ) {
+    return true;
+  }
   if (!ATTENDANCE_FACULTY_ACTIONS.has(action)) return false;
   if (role === ROLES.BS_FACULTY) {
     return module === MODULES.BS_ATTENDANCE;
