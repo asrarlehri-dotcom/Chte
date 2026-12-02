@@ -3,16 +3,22 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import { prisma } from "./prisma";
 import bcrypt from "bcryptjs";
 
-// Valid roles in the system
+// Valid built-in roles in the system (custom roles are dynamically resolved via SystemSetting)
 export const VALID_ROLES = [
   "CHTE_ADMIN",
   "COLLEGE_ADMIN",
   "SUPER_ADMIN",
+  "PRINCIPAL",
+  "VICE_PRINCIPAL",
   "BS_CONTROLLER",
+  "BS_COORDINATOR",
+  "ACCOUNTS_OFFICER",
+  "SUPERINTENDENT",
+  "EB_BRANCH",
+  "ADMIN",
   "BS_FACULTY",
   "INTER_FACULTY",
   "FACULTY",
-  "PRINCIPAL",
   "STUDENT",
 ] as const;
 

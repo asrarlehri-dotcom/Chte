@@ -2,16 +2,8 @@ import { getToken } from "next-auth/jwt";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-// Route prefix → allowed roles (empty array = all authenticated users)
-const ROUTE_ROLES: Record<string, string[]> = {
-  "/chte":                  ["CHTE_ADMIN", "SUPER_ADMIN"],
-  "/admin":                 ["CHTE_ADMIN", "SUPER_ADMIN", "COLLEGE_ADMIN"],
-  "/intermediate":          ["CHTE_ADMIN", "SUPER_ADMIN", "COLLEGE_ADMIN", "INTER_FACULTY", "FACULTY", "TEACHER", "PRINCIPAL"],
-  "/bs":                    ["CHTE_ADMIN", "SUPER_ADMIN", "COLLEGE_ADMIN", "BS_CONTROLLER", "BS_FACULTY", "FACULTY", "TEACHER", "PRINCIPAL", "STUDENT"],
-  "/faculty":               ["CHTE_ADMIN", "SUPER_ADMIN", "COLLEGE_ADMIN", "BS_CONTROLLER", "PRINCIPAL", "BS_FACULTY", "INTER_FACULTY", "FACULTY", "TEACHER"],
-  "/student":               ["STUDENT"],
-  "/dashboard":             [], // all authenticated
-};
+const CENTRAL_ADMIN_ROLES = new Set(["CHTE_ADMIN", "SUPER_ADMIN"]);
+const GOVERNANCE_ADMIN_ROLES = new Set(["CHTE_ADMIN", "SUPER_ADMIN", "COLLEGE_ADMIN"]);
 
 export async function proxy(req: NextRequest) {
   const path = req.nextUrl.pathname;
@@ -40,21 +32,45 @@ export async function proxy(req: NextRequest) {
   }
 
   const userRole = (token.role as string) || "";
-
-  // Super admins and CHTE master admins have unrestricted access
-  if (userRole === "SUPER_ADMIN" || userRole === "CHTE_ADMIN") return NextResponse.next();
-
-  // Check route restrictions
-  for (const [route, allowedRoles] of Object.entries(ROUTE_ROLES)) {
-    if (path.startsWith(route)) {
-      if (allowedRoles.length === 0) return NextResponse.next();
-      if (!allowedRoles.includes(userRole)) {
-        return NextResponse.redirect(new URL("/unauthorized", req.url));
-      }
-      return NextResponse.next();
-    }
+  if (!userRole || userRole === "GUEST") {
+    return NextResponse.redirect(new URL("/unauthorized", req.url));
   }
 
+  // Super admins and CHTE master admins have unrestricted access
+  if (CENTRAL_ADMIN_ROLES.has(userRole)) return NextResponse.next();
+
+  // Central HEMIS routes
+  if (path.startsWith("/chte")) {
+    return NextResponse.redirect(new URL("/unauthorized", req.url));
+  }
+
+  // Role & User Governance routes are strictly limited to College Admin and Central Admins
+  if (path.startsWith("/admin/permissions") || path.startsWith("/admin/users")) {
+    if (!GOVERNANCE_ADMIN_ROLES.has(userRole)) {
+      return NextResponse.redirect(new URL("/unauthorized", req.url));
+    }
+    return NextResponse.next();
+  }
+
+  // Student portal routes
+  if (path.startsWith("/student")) {
+    if (userRole !== "STUDENT") {
+      return NextResponse.redirect(new URL("/unauthorized", req.url));
+    }
+    return NextResponse.next();
+  }
+
+  // Students cannot access internal admin, intermediate staff, or faculty workspaces
+  if (
+    userRole === "STUDENT" &&
+    (path.startsWith("/admin") || path.startsWith("/intermediate") || path.startsWith("/faculty"))
+  ) {
+    return NextResponse.redirect(new URL("/unauthorized", req.url));
+  }
+
+  // All built-in staff roles (Principal, Vice Principal, Controller, BS Coordinator,
+  // Accounts Officer, Superintendent, EB Branch, Admin, Faculty) and custom roles proceed
+  // to page-level & API-level permission checks configured in the Role Matrix.
   return NextResponse.next();
 }
 

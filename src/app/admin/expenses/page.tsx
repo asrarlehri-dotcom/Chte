@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { usePermissions } from "@/lib/usePermissions";
-import { MODULES, ACTIONS } from "@/lib/permissions";
+import { MODULES, ACTIONS } from "@/lib/permissions-constants";
 import { Receipt } from "lucide-react";
 import { PortalPageHeader } from "@/components/common/PortalPageHeader";
 

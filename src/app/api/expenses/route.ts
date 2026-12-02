@@ -10,7 +10,8 @@ export async function GET(request: Request) {
     if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     
     const role = (session.user as any).role;
-    const canView = await checkPermission(role, MODULES.ADMIN_EXPENSES, ACTIONS.VIEW);
+    const sessionCollegeId = (session.user as any)?.collegeId ?? null;
+    const canView = await checkPermission(role, MODULES.ADMIN_EXPENSES, ACTIONS.VIEW, sessionCollegeId);
     if (!canView) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const { searchParams } = new URL(request.url);
@@ -18,7 +19,6 @@ export async function GET(request: Request) {
     const departmentId = searchParams.get("departmentId");
     const requestedCollegeId = searchParams.get("collegeId");
 
-    const sessionCollegeId = (session.user as any)?.collegeId;
     let collegeFilter: string | undefined = undefined;
     if (sessionCollegeId && role !== "CHTE_ADMIN" && role !== "SUPER_ADMIN") {
       collegeFilter = sessionCollegeId;
@@ -52,7 +52,8 @@ export async function POST(request: Request) {
     if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     
     const role = (session.user as any).role;
-    const canAdd = await checkPermission(role, MODULES.ADMIN_EXPENSES, ACTIONS.ADD);
+    const sessionCollegeId = (session.user as any)?.collegeId ?? null;
+    const canAdd = await checkPermission(role, MODULES.ADMIN_EXPENSES, ACTIONS.ADD, sessionCollegeId);
     if (!canAdd) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const body = await request.json();

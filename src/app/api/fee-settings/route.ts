@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
+import { checkPermission, MODULES, ACTIONS } from "@/lib/permissions";
 
 // Default fee structure to seed on first load
 const DEFAULT_FEES = [
@@ -36,8 +37,16 @@ export async function GET() {
 export async function PATCH(request: Request) {
   try {
     const session = await getServerSession(authOptions);
-    if (!session || !["SUPER_ADMIN", "CHTE_ADMIN", "COLLEGE_ADMIN"].includes((session.user as any).role)) {
+    if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    const role = (session.user as any).role as string;
+    const collegeId = ((session.user as any).collegeId as string | null) ?? null;
+    const allowed =
+      (await checkPermission(role, MODULES.BS_FEES, ACTIONS.EDIT, collegeId)) ||
+      (await checkPermission(role, MODULES.INTER_FEES, ACTIONS.EDIT, collegeId));
+    if (!allowed) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const { id, amount, isLocked, isActive, description, key, label, category } = await request.json();
@@ -80,8 +89,16 @@ export async function PATCH(request: Request) {
 export async function POST(request: Request) {
   try {
     const session = await getServerSession(authOptions);
-    if (!session || !["SUPER_ADMIN", "CHTE_ADMIN", "COLLEGE_ADMIN"].includes((session.user as any).role)) {
+    if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    const role = (session.user as any).role as string;
+    const collegeId = ((session.user as any).collegeId as string | null) ?? null;
+    const allowed =
+      (await checkPermission(role, MODULES.BS_FEES, ACTIONS.ADD, collegeId)) ||
+      (await checkPermission(role, MODULES.INTER_FEES, ACTIONS.ADD, collegeId));
+    if (!allowed) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const { key, session: targetSession, amount, label, category, description } = await request.json();
@@ -132,8 +149,16 @@ export async function POST(request: Request) {
 export async function DELETE(request: Request) {
   try {
     const session = await getServerSession(authOptions);
-    if (!session || !["SUPER_ADMIN", "CHTE_ADMIN", "COLLEGE_ADMIN"].includes((session.user as any).role)) {
+    if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    const role = (session.user as any).role as string;
+    const collegeId = ((session.user as any).collegeId as string | null) ?? null;
+    const allowed =
+      (await checkPermission(role, MODULES.BS_FEES, ACTIONS.DELETE, collegeId)) ||
+      (await checkPermission(role, MODULES.INTER_FEES, ACTIONS.DELETE, collegeId));
+    if (!allowed) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const url = new URL(request.url);

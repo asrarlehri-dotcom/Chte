@@ -66,11 +66,15 @@ export async function GET(req: NextRequest) {
     }
 
     const role = (session.user as any).role || "";
+    const collegeId = ((session.user as any).collegeId as string | null) ?? null;
     const userEmail = session.user.email || "";
     const userName = session.user.name || "";
     const userId = (session.user as any).id || "";
 
-    const isAdmin = ["SUPER_ADMIN", "ADMIN", "BS_CONTROLLER", "PRINCIPAL"].includes(role);
+    const { checkPermission, MODULES, ACTIONS } = await import("@/lib/permissions");
+    const isAdmin =
+      ["CHTE_ADMIN", "SUPER_ADMIN", "COLLEGE_ADMIN", "ADMIN", "BS_CONTROLLER", "PRINCIPAL", "VICE_PRINCIPAL", "BS_COORDINATOR", "SUPERINTENDENT"].includes(role) ||
+      (await checkPermission(role, MODULES.BS_EXAMS, ACTIONS.EDIT, collegeId));
     const isBSFaculty = ["BS_FACULTY", "FACULTY", "TEACHER"].includes(role);
     const isInterFaculty = ["INTER_FACULTY"].includes(role);
 

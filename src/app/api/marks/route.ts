@@ -4,16 +4,8 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { compareRollNumbers } from "@/lib/domainParsers";
 import { autoPromoteStudentsForCourseOrSemester } from "@/lib/promotionHelper";
+import { checkPermission, MODULES, ACTIONS } from "@/lib/permissions";
 
-const ADMIN_ROLES = [
-  "CHTE_ADMIN",
-  "COLLEGE_ADMIN",
-  "SUPER_ADMIN",
-  "ADMIN",
-  "BS_CONTROLLER",
-  "PRINCIPAL",
-  "HOD",
-];
 const FACULTY_ROLES = ["BS_FACULTY", "INTER_FACULTY", "FACULTY", "TEACHER"];
 
 /**
@@ -34,11 +26,19 @@ export async function GET(req: NextRequest) {
     const courseId = searchParams.get("courseId") || undefined;
     const studentId = searchParams.get("studentId") || undefined;
     const userRole = (session.user as any)?.role || "";
+    const sessionCollegeId = ((session.user as any)?.collegeId as string | null) ?? null;
+
+    const canView =
+      (await checkPermission(userRole, MODULES.BS_MARKS, ACTIONS.VIEW, sessionCollegeId)) ||
+      (await checkPermission(userRole, MODULES.BS_RESULTS, ACTIONS.VIEW, sessionCollegeId));
+    if (!canView) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
 
     // ── Backend faculty restriction ──────────────────────────────────────────
     // If the user is BS_FACULTY (or similar), they can ONLY access marks for
     // courses where Course.facultyId === their Faculty.id
-    if (FACULTY_ROLES.includes(userRole) && !ADMIN_ROLES.includes(userRole)) {
+    if (FACULTY_ROLES.includes(userRole)) {
       const faculty = await getFacultyForSession(session.user);
       if (!faculty)
         return NextResponse.json({ error: "Faculty profile not found" }, { status: 403 });
@@ -75,7 +75,6 @@ export async function GET(req: NextRequest) {
       return NextResponse.json(marks);
     }
 
-    const sessionCollegeId = (session.user as any)?.collegeId;
     const collegeFilter = (sessionCollegeId && userRole !== "CHTE_ADMIN" && userRole !== "SUPER_ADMIN")
       ? sessionCollegeId
       : undefined;
@@ -109,11 +108,16 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
-    if (
-      !session ||
-      !([...ADMIN_ROLES, ...FACULTY_ROLES]).includes((session.user as any)?.role)
-    )
+    const userRole = ((session?.user as any)?.role as string) || "";
+    const sessionCollegeId = ((session?.user as any)?.collegeId as string | null) ?? null;
+    if (!session || !userRole)
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+    const canEditMarks =
+      (await checkPermission(userRole, MODULES.BS_MARKS, ACTIONS.ADD, sessionCollegeId)) ||
+      (await checkPermission(userRole, MODULES.BS_MARKS, ACTIONS.EDIT, sessionCollegeId));
+    if (!canEditMarks)
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const {
       studentId,
@@ -133,9 +137,7 @@ export async function POST(req: NextRequest) {
     if (!studentId || !courseId)
       return NextResponse.json({ error: "studentId and courseId required" }, { status: 400 });
 
-    const userRole = (session.user as any)?.role || "";
-    const sessionCollegeId = (session.user as any)?.collegeId;
-    const isAdmin = ADMIN_ROLES.includes(userRole);
+    const isAdmin = !FACULTY_ROLES.includes(userRole);
 
     if (sessionCollegeId && userRole !== "CHTE_ADMIN" && userRole !== "SUPER_ADMIN") {
       const student = await prisma.student.findUnique({
@@ -279,10 +281,13 @@ export async function DELETE(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
     const userRole = (session?.user as any)?.role || "";
-    const sessionCollegeId = (session?.user as any)?.collegeId;
+    const sessionCollegeId = ((session?.user as any)?.collegeId as string | null) ?? null;
 
-    if (!session || !ADMIN_ROLES.includes(userRole)) {
-      return NextResponse.json({ error: "Unauthorized: Admin privileges required to delete marks" }, { status: 401 });
+    if (!session || !userRole) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (!(await checkPermission(userRole, MODULES.BS_MARKS, ACTIONS.DELETE, sessionCollegeId))) {
+      return NextResponse.json({ error: "Forbidden: Marks delete permission required" }, { status: 403 });
     }
 
     const { searchParams } = new URL(req.url);

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useSession, signOut } from "next-auth/react";
 import { usePathname } from "next/navigation";
 import { usePermissions } from "@/lib/usePermissions";
-import { MODULES, ACTIONS } from "@/lib/permissions";
+import { MODULES, ACTIONS } from "@/lib/permissions-constants";
 import { useSettings } from "@/lib/useSettings";
 import { compileFillToStyle, compileFillToTextStyle } from "@/lib/theme-fill-compiler";
 import {
@@ -490,7 +490,7 @@ export function Sidebar() {
   if (!session) return null;
 
   const isVisible = (item: NavItem): boolean => {
-    if (role === "SUPER_ADMIN" || role === "CHTE_ADMIN") return true;
+    if (role === "SUPER_ADMIN" || role === "CHTE_ADMIN" || role === "COLLEGE_ADMIN") return true;
     if (item.roles && !item.roles.includes(role)) return false;
     if (!item.module) return true;
     return can(item.module, ACTIONS.VIEW);
@@ -607,7 +607,7 @@ export function Sidebar() {
           key: "faculty",
           href: "/bs/faculty",
           label: "Faculty Members",
-          module: MODULES.BS_STUDENTS,
+          module: MODULES.CAMPUS_FACULTY,
           icon: UserCheck,
         },
         {
@@ -647,8 +647,7 @@ export function Sidebar() {
           key: "attendance-staff",
           href: "/bs/staff-attendance",
           label: "Attendance Staff",
-          module: MODULES.BS_ATTENDANCE,
-          roles: ["CHTE_ADMIN", "SUPER_ADMIN", "COLLEGE_ADMIN", "ADMIN", "PRINCIPAL", "BS_CONTROLLER"],
+          module: MODULES.CAMPUS_FACULTY,
           icon: Fingerprint,
         },
       ],
@@ -707,13 +706,13 @@ export function Sidebar() {
     },
     {
       title: "ADMINISTRATION",
-      roles: ["SUPER_ADMIN", "COLLEGE_ADMIN"],
       items: [
         {
           key: "users-roles",
           href: "/admin/users",
           label: "Users & Roles",
           module: MODULES.ADMIN_USERS,
+          roles: ["CHTE_ADMIN", "SUPER_ADMIN", "COLLEGE_ADMIN"],
           icon: ShieldCheck,
         },
         {
@@ -721,6 +720,7 @@ export function Sidebar() {
           href: "/admin/permissions",
           label: "Role Permissions",
           module: MODULES.ADMIN_PERMISSIONS,
+          roles: ["CHTE_ADMIN", "SUPER_ADMIN", "COLLEGE_ADMIN"],
           icon: ShieldCheck,
         },
         {

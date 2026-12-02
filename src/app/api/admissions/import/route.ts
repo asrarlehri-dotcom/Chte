@@ -11,6 +11,7 @@ import {
   sanitizeGender,
 } from "@/lib/admissionParser";
 import { calculateSessionFromYear, isValidSession } from "@/lib/sessionHelper";
+import { checkPermission, MODULES, ACTIONS } from "@/lib/permissions";
 
 export async function POST(request: Request) {
   try {
@@ -19,13 +20,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized. Please log in." }, { status: 401 });
     }
 
-    const sessionRole = (session.user as any)?.role;
-    if (!["CHTE_ADMIN", "COLLEGE_ADMIN", "SUPER_ADMIN", "ADMIN", "PRINCIPAL", "BS_CONTROLLER", "INTER_FACULTY"].includes(sessionRole)) {
+    const sessionRole = (session.user as any)?.role as string | undefined;
+    const sessionCollegeId = ((session.user as any)?.collegeId as string | null) ?? null;
+    const body = await request.json();
+    const adModule = body.educationLevel === "INTERMEDIATE" ? MODULES.INTER_ADMISSIONS : MODULES.BS_ADMISSIONS;
+    const canImport =
+      sessionRole &&
+      ((await checkPermission(sessionRole, adModule, ACTIONS.ADD, sessionCollegeId)) ||
+        (await checkPermission(sessionRole, MODULES.BS_ADMISSIONS, ACTIONS.ADD, sessionCollegeId)));
+    if (!canImport) {
       return NextResponse.json({ error: "Forbidden: You do not have permission to import admissions." }, { status: 403 });
     }
-
-    const sessionCollegeId = (session.user as any)?.collegeId;
-    const body = await request.json();
 
     let rawRecords: Record<string, string>[] = [];
     if (body.csvText) {

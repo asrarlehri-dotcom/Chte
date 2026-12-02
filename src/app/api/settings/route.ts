@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
+import { checkPermission, MODULES, ACTIONS } from "@/lib/permissions";
 
 export async function GET(request: Request) {
   try {
@@ -116,11 +117,14 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const session = await getServerSession(authOptions);
-    const userRole = (session?.user as any)?.role;
-    const userCollegeId = (session?.user as any)?.collegeId;
+    const userRole = (session?.user as any)?.role as string | undefined;
+    const userCollegeId = ((session?.user as any)?.collegeId as string | null) ?? null;
 
-    if (!session || !["SUPER_ADMIN", "CHTE_ADMIN", "COLLEGE_ADMIN", "PRINCIPAL", "BS_CONTROLLER"].includes(userRole)) {
+    if (!session || !userRole) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (!(await checkPermission(userRole, MODULES.ADMIN_SETTINGS, ACTIONS.EDIT, userCollegeId))) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const body = await request.json();

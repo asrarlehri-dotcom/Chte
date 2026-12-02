@@ -9,7 +9,11 @@ export const ADMIN_ROLE_SET = new Set([
   "COLLEGE_ADMIN",
   "ADMIN",
   "PRINCIPAL",
+  "VICE_PRINCIPAL",
   "BS_CONTROLLER",
+  "BS_COORDINATOR",
+  "SUPERINTENDENT",
+  "EB_BRANCH",
   "HOD",
 ]);
 

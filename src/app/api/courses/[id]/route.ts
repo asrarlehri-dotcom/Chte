@@ -2,18 +2,19 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
-
-const ALLOWED_COURSE_ROLES = ["CHTE_ADMIN", "COLLEGE_ADMIN", "SUPER_ADMIN", "ADMIN", "BS_CONTROLLER", "PRINCIPAL"];
+import { checkPermission, MODULES, ACTIONS } from "@/lib/permissions";
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     const session = await getServerSession(authOptions);
-    const sessionRole = (session?.user as any)?.role;
-    const sessionCollegeId = (session?.user as any)?.collegeId;
+    const sessionRole = (session?.user as any)?.role as string | undefined;
+    const sessionCollegeId = ((session?.user as any)?.collegeId as string | null) ?? null;
 
-    if (!session || !ALLOWED_COURSE_ROLES.includes(sessionRole))
+    if (!session || !sessionRole)
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!(await checkPermission(sessionRole, MODULES.BS_COURSES, ACTIONS.EDIT, sessionCollegeId)))
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const existingCourse = await prisma.course.findUnique({
       where: { id },
@@ -84,11 +85,13 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   try {
     const { id } = await params;
     const session = await getServerSession(authOptions);
-    const sessionRole = (session?.user as any)?.role;
-    const sessionCollegeId = (session?.user as any)?.collegeId;
+    const sessionRole = (session?.user as any)?.role as string | undefined;
+    const sessionCollegeId = ((session?.user as any)?.collegeId as string | null) ?? null;
 
-    if (!session || !ALLOWED_COURSE_ROLES.includes(sessionRole))
+    if (!session || !sessionRole)
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!(await checkPermission(sessionRole, MODULES.BS_COURSES, ACTIONS.DELETE, sessionCollegeId)))
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const existingCourse = await prisma.course.findUnique({
       where: { id },

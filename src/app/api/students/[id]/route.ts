@@ -2,8 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
-
-const ALLOWED_STUDENT_ROLES = ["CHTE_ADMIN", "COLLEGE_ADMIN", "SUPER_ADMIN", "ADMIN", "PRINCIPAL", "BS_CONTROLLER"];
+import { checkPermission, MODULES, ACTIONS } from "@/lib/permissions";
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -45,14 +44,21 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   try {
     const { id } = await params;
     const session = await getServerSession(authOptions);
-    const sessionRole = (session?.user as any)?.role;
-    const sessionCollegeId = (session?.user as any)?.collegeId;
+    const sessionRole = (session?.user as any)?.role as string | undefined;
+    const sessionCollegeId = ((session?.user as any)?.collegeId as string | null) ?? null;
 
-    if (!session || !ALLOWED_STUDENT_ROLES.includes(sessionRole))
+    if (!session || !sessionRole)
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
     const existingStudent = await prisma.student.findUnique({ where: { id } });
     if (!existingStudent) return NextResponse.json({ error: "Student not found" }, { status: 404 });
+
+    const studentMod = existingStudent.educationLevel === "INTERMEDIATE" ? MODULES.INTER_STUDENTS : MODULES.BS_STUDENTS;
+    const canEdit =
+      (await checkPermission(sessionRole, studentMod, ACTIONS.EDIT, sessionCollegeId)) ||
+      (await checkPermission(sessionRole, MODULES.BS_STUDENTS, ACTIONS.EDIT, sessionCollegeId));
+    if (!canEdit)
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     // College scoping check
     if (sessionCollegeId && sessionRole !== "SUPER_ADMIN" && sessionRole !== "CHTE_ADMIN") {
@@ -104,10 +110,10 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   try {
     const { id } = await params;
     const session = await getServerSession(authOptions);
-    const sessionRole = (session?.user as any)?.role;
-    const sessionCollegeId = (session?.user as any)?.collegeId;
+    const sessionRole = (session?.user as any)?.role as string | undefined;
+    const sessionCollegeId = ((session?.user as any)?.collegeId as string | null) ?? null;
 
-    if (!session || !ALLOWED_STUDENT_ROLES.includes(sessionRole))
+    if (!session || !sessionRole)
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
     const student = await prisma.student.findUnique({
@@ -115,6 +121,13 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
       include: { user: true },
     });
     if (!student) return NextResponse.json({ error: "Student not found" }, { status: 404 });
+
+    const studentMod = student.educationLevel === "INTERMEDIATE" ? MODULES.INTER_STUDENTS : MODULES.BS_STUDENTS;
+    const canDelete =
+      (await checkPermission(sessionRole, studentMod, ACTIONS.DELETE, sessionCollegeId)) ||
+      (await checkPermission(sessionRole, MODULES.BS_STUDENTS, ACTIONS.DELETE, sessionCollegeId));
+    if (!canDelete)
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     // College scoping check
     if (sessionCollegeId && sessionRole !== "SUPER_ADMIN" && sessionRole !== "CHTE_ADMIN") {

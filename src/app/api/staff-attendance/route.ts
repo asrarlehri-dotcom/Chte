@@ -204,9 +204,16 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
     const user = session.user as SessionUserMeta;
-    if (isFacultyOnlyRole(user.role)) {
+    const { checkPermission, MODULES, ACTIONS } = await import("@/lib/permissions");
+    const canManageStaffAttendance =
+      !isFacultyOnlyRole(user.role) &&
+      user.role &&
+      ((await checkPermission(user.role, MODULES.CAMPUS_FACULTY, ACTIONS.EDIT, user.collegeId ?? null)) ||
+        (await checkPermission(user.role, MODULES.CAMPUS_FACULTY, ACTIONS.ADD, user.collegeId ?? null)) ||
+        (await checkPermission(user.role, MODULES.BS_ATTENDANCE, ACTIONS.APPROVE, user.collegeId ?? null)));
+    if (!canManageStaffAttendance) {
       return NextResponse.json(
-        { error: "Staff attendance register can only be saved by Admin, Principal, or Controller." },
+        { error: "Staff attendance register requires Campus Faculty/Staff Attendance permission." },
         { status: 403 }
       );
     }

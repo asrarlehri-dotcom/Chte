@@ -68,9 +68,15 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
     const user = session.user as SessionUserContext;
-    if (!isAdminRole(user.role)) {
+    const { checkPermission, MODULES, ACTIONS } = await import("@/lib/permissions");
+    const canReassign =
+      user.role &&
+      ((await checkPermission(user.role, MODULES.BS_COURSES, ACTIONS.EDIT, user.collegeId ?? null)) ||
+        (await checkPermission(user.role, MODULES.BS_ATTENDANCE, ACTIONS.APPROVE, user.collegeId ?? null)) ||
+        isAdminRole(user.role));
+    if (!canReassign) {
       return NextResponse.json(
-        { error: "Only Admins, Controllers, or Principals can reassign class faculty." },
+        { error: "You do not have permission to reassign class faculty." },
         { status: 403 }
       );
     }

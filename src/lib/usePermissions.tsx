@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, ReactNode } from "react";
 import { useSession } from "next-auth/react";
 
 type PermissionMap = Record<string, boolean>;
@@ -29,7 +29,7 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
   const [role, setRole] = useState("GUEST");
   const [loading, setLoading] = useState(true);
 
-  const fetchPermissions = async () => {
+  const fetchPermissions = useCallback(async () => {
     try {
       const res = await fetch("/api/me/permissions");
       if (res.ok) {
@@ -42,17 +42,38 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    if (status !== "loading") {
-      fetchPermissions();
-    }
-  }, [status, session]);
+    if (status === "loading") return;
+    let active = true;
+    fetch("/api/me/permissions")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        setPermissions(data.permissions ?? {});
+        setRole(data.role ?? "GUEST");
+      })
+      .catch(() => {
+        if (active) setPermissions({});
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [status, session, fetchPermissions]);
 
   const can = (module: string, action: string): boolean => {
-    const userRole = (session?.user as any)?.role;
-    if (userRole === "SUPER_ADMIN") return true;
+    const userRole = (session?.user as { role?: string } | undefined)?.role;
+    if (
+      userRole === "SUPER_ADMIN" ||
+      userRole === "CHTE_ADMIN" ||
+      userRole === "COLLEGE_ADMIN"
+    ) {
+      return true;
+    }
     return permissions[`${module}.${action}`] === true;
   };
 

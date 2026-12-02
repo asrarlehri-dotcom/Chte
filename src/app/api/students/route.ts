@@ -5,20 +5,25 @@ import { authOptions } from "@/lib/auth";
 import bcrypt from "bcryptjs";
 import { sortStudentsByRoll } from "@/lib/domainParsers";
 import { isStudentPromotedFromSem } from "@/lib/promotionHelper";
+import { checkPermission, MODULES, ACTIONS } from "@/lib/permissions";
 
 export async function GET(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
-    const sessionRole = (session?.user as any)?.role;
-    const sessionCollegeId = (session?.user as any)?.collegeId;
+    const sessionRole = (session?.user as any)?.role as string | undefined;
+    const sessionCollegeId = ((session?.user as any)?.collegeId as string | null) ?? null;
 
-    if (
-      !session ||
-      !["CHTE_ADMIN", "COLLEGE_ADMIN", "SUPER_ADMIN", "ADMIN", "FACULTY", "BS_FACULTY", "INTER_FACULTY", "TEACHER", "BS_CONTROLLER", "PRINCIPAL"].includes(
-        sessionRole
-      )
-    )
+    if (!session || !sessionRole || sessionRole === "STUDENT")
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+    const canView =
+      (await checkPermission(sessionRole, MODULES.BS_STUDENTS, ACTIONS.VIEW, sessionCollegeId)) ||
+      (await checkPermission(sessionRole, MODULES.INTER_STUDENTS, ACTIONS.VIEW, sessionCollegeId)) ||
+      (await checkPermission(sessionRole, MODULES.BS_ATTENDANCE, ACTIONS.VIEW, sessionCollegeId)) ||
+      (await checkPermission(sessionRole, MODULES.INTER_ATTENDANCE, ACTIONS.VIEW, sessionCollegeId)) ||
+      (await checkPermission(sessionRole, MODULES.BS_MARKS, ACTIONS.VIEW, sessionCollegeId));
+    if (!canView)
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const { searchParams } = new URL(req.url);
     const educationLevel = searchParams.get("educationLevel") || undefined;
@@ -302,14 +307,21 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
-    const sessionRole = (session?.user as any)?.role;
-    const sessionCollegeId = (session?.user as any)?.collegeId;
+    const sessionRole = (session?.user as any)?.role as string | undefined;
+    const sessionCollegeId = ((session?.user as any)?.collegeId as string | null) ?? null;
 
-    if (!session || !["CHTE_ADMIN", "COLLEGE_ADMIN", "SUPER_ADMIN", "ADMIN"].includes(sessionRole))
+    if (!session || !sessionRole)
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
     const body = await req.json();
     const { name, email, password, rollNumber, educationLevel, programId, groupId, currentSemester, bsAdmissionType, collegeId } = body;
+
+    const mod = educationLevel === "INTERMEDIATE" ? MODULES.INTER_STUDENTS : MODULES.BS_STUDENTS;
+    const canAdd =
+      (await checkPermission(sessionRole, mod, ACTIONS.ADD, sessionCollegeId)) ||
+      (await checkPermission(sessionRole, MODULES.BS_STUDENTS, ACTIONS.ADD, sessionCollegeId));
+    if (!canAdd)
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     if (!name || !email || !password || !rollNumber || !educationLevel)
       return NextResponse.json({ error: "Required fields missing" }, { status: 400 });

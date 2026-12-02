@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
+import { checkPermission, MODULES, ACTIONS } from "@/lib/permissions";
 
 export async function GET(req: NextRequest) {
   try {
@@ -40,11 +41,13 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
-    const sessionRole = (session?.user as any)?.role;
-    const sessionCollegeId = (session?.user as any)?.collegeId;
+    const sessionRole = (session?.user as any)?.role as string | undefined;
+    const sessionCollegeId = ((session?.user as any)?.collegeId as string | null) ?? null;
 
-    if (!session || !["CHTE_ADMIN", "COLLEGE_ADMIN", "SUPER_ADMIN", "ADMIN", "PRINCIPAL", "BS_CONTROLLER"].includes(sessionRole))
+    if (!session || !sessionRole)
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!(await checkPermission(sessionRole, MODULES.BS_ACADEMIC_SETUP, ACTIONS.ADD, sessionCollegeId)))
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const body = await req.json();
     const { name, code, hodName, collegeId } = body;
@@ -69,10 +72,13 @@ export async function POST(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
-    const sessionRole = (session?.user as any)?.role;
+    const sessionRole = (session?.user as any)?.role as string | undefined;
+    const sessionCollegeId = ((session?.user as any)?.collegeId as string | null) ?? null;
 
-    if (!session || !["CHTE_ADMIN", "COLLEGE_ADMIN", "SUPER_ADMIN", "ADMIN", "PRINCIPAL", "BS_CONTROLLER"].includes(sessionRole))
+    if (!session || !sessionRole)
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!(await checkPermission(sessionRole, MODULES.BS_ACADEMIC_SETUP, ACTIONS.EDIT, sessionCollegeId)))
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const { id, name, code, hodName } = await req.json();
     if (!id || !name || !code) {
@@ -98,10 +104,13 @@ export async function PATCH(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
-    const sessionRole = (session?.user as any)?.role;
+    const sessionRole = (session?.user as any)?.role as string | undefined;
+    const sessionCollegeId = ((session?.user as any)?.collegeId as string | null) ?? null;
 
-    if (!session || !["CHTE_ADMIN", "COLLEGE_ADMIN", "SUPER_ADMIN", "ADMIN", "PRINCIPAL", "BS_CONTROLLER"].includes(sessionRole))
+    if (!session || !sessionRole)
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!(await checkPermission(sessionRole, MODULES.BS_ACADEMIC_SETUP, ACTIONS.DELETE, sessionCollegeId)))
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const url = new URL(req.url);
     const id = url.searchParams.get("id");

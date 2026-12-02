@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useSession } from "next-auth/react";
 import { usePermissions } from "@/lib/usePermissions";
-import { MODULES, ACTIONS } from "@/lib/permissions";
+import { MODULES, ACTIONS } from "@/lib/permissions-constants";
 import { Download, Upload, FileSpreadsheet, Loader2, CheckCircle2, X, ClipboardList } from "lucide-react";
 import { parseCSVToRows, getSampleCSV, validateAdmissionsBatch } from "@/lib/admissionParser";
 import ImportValidationModal from "@/components/ImportValidationModal";

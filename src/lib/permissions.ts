@@ -1,135 +1,80 @@
-// ─── Permission Modules ───────────────────────────────────────────────────────
-export const MODULES = {
-  // Intermediate
-  INTER_ADMISSIONS:  "INTERMEDIATE.ADMISSIONS",
-  INTER_STUDENTS:    "INTERMEDIATE.STUDENTS",
-  INTER_FEES:        "INTERMEDIATE.FEES",
-  INTER_ATTENDANCE:  "INTERMEDIATE.ATTENDANCE",
-  INTER_TIMETABLE:   "INTERMEDIATE.TIMETABLE",
-  INTER_FACULTY:     "INTERMEDIATE.FACULTY",
-  INTER_REPORTS:     "INTERMEDIATE.REPORTS",
-  // BS
-  BS_ADMISSIONS:     "BS.ADMISSIONS",
-  BS_ACADEMIC_SETUP: "BS.ACADEMIC_SETUP",
-  BS_STUDENTS:       "BS.STUDENTS",
-  BS_COURSES:        "BS.COURSES",
-  BS_ENROLLMENTS:    "BS.ENROLLMENTS",
-  BS_FEES:           "BS.FEES",
-  BS_ATTENDANCE:     "BS.ATTENDANCE",
-  BS_TIMETABLE:      "BS.TIMETABLE",
-  BS_EXAMS:          "BS.EXAMS",
-  BS_MARKS:          "BS.MARKS",
-  BS_RESULTS:        "BS.RESULTS",
-  BS_GPA_CGPA:       "BS.GPA_CGPA",
-  BS_PROMOTIONS:     "BS.PROMOTIONS",
-  BS_DMC:            "BS.DMC",
-  BS_TRANSCRIPT:     "BS.TRANSCRIPT",
-  BS_GAZETTE:        "BS.GAZETTE",
-  BS_STUDENT_ACTIONS:"BS.STUDENT_ACTIONS",
-  BS_GRADUATION:     "BS.GRADUATION",
-  BS_LIBRARY:        "BS.LIBRARY",
-  BS_HOSTEL:         "BS.HOSTEL",
-  // Admin
-  ADMIN_USERS:        "ADMIN.USERS",
-  ADMIN_PERMISSIONS:  "ADMIN.PERMISSIONS",
-  ADMIN_AUDIT_LOGS:   "ADMIN.AUDIT_LOGS",
-  ADMIN_SETTINGS:     "ADMIN.SETTINGS",
-  ADMIN_EXPENSES:     "ADMIN.EXPENSES",
-} as const;
+import { prisma } from "@/lib/prisma";
+import {
+  MODULES,
+  ACTIONS,
+  ROLES,
+  ModuleKey,
+  ActionKey,
+  RoleKey,
+} from "@/lib/permissions-constants";
+import { buildDefaultMatrixForRole, ALL_ACTION_KEYS } from "@/lib/role-matrix";
 
-export type ModuleKey = typeof MODULES[keyof typeof MODULES];
+export { MODULES, ACTIONS, ROLES };
+export type { ModuleKey, ActionKey, RoleKey };
 
-// ─── Permission Actions ───────────────────────────────────────────────────────
-export const ACTIONS = {
-  VIEW:     "VIEW",
-  ADD:      "ADD",
-  EDIT:     "EDIT",
-  DELETE:   "DELETE",
-  GENERATE: "GENERATE",
-  PRINT:    "PRINT",
-  DOWNLOAD: "DOWNLOAD",
-  EXPORT:   "EXPORT",
-  APPROVE:  "APPROVE",
-  LOCK:     "LOCK",
-} as const;
-
-export type ActionKey = typeof ACTIONS[keyof typeof ACTIONS];
-
-// ─── All roles ────────────────────────────────────────────────────────────────
-export const ROLES = {
-  CHTE_ADMIN:    "CHTE_ADMIN",
-  COLLEGE_ADMIN: "COLLEGE_ADMIN",
-  SUPER_ADMIN:   "SUPER_ADMIN",
-  BS_CONTROLLER: "BS_CONTROLLER",
-  BS_FACULTY:    "BS_FACULTY",
-  INTER_FACULTY: "INTER_FACULTY",
-  FACULTY:       "FACULTY",
-  PRINCIPAL:     "PRINCIPAL",
-  STUDENT:       "STUDENT",
-  GUEST:         "GUEST",
-} as const;
-
-export type RoleKey = typeof ROLES[keyof typeof ROLES];
-
-const ATTENDANCE_FACULTY_ACTIONS = new Set<string>([
-  "VIEW",
-  "ADD",
-  "EDIT",
-  "PRINT",
-  "EXPORT",
-  "DOWNLOAD",
+const FULL_GOVERNANCE_ROLES = new Set<string>([
+  ROLES.SUPER_ADMIN,
+  ROLES.CHTE_ADMIN,
+  ROLES.COLLEGE_ADMIN,
 ]);
 
-function hasDefaultFacultyAttendancePermission(
-  role: string,
-  module: string,
-  action: string
-): boolean {
-  if (
-    action === "VIEW" &&
-    module === MODULES.BS_LIBRARY &&
-    (role === ROLES.BS_FACULTY ||
-      role === ROLES.INTER_FACULTY ||
-      role === ROLES.FACULTY ||
-      role === "TEACHER")
-  ) {
-    return true;
-  }
-  if (!ATTENDANCE_FACULTY_ACTIONS.has(action)) return false;
-  if (role === ROLES.BS_FACULTY) {
-    return module === MODULES.BS_ATTENDANCE;
-  }
-  if (role === ROLES.INTER_FACULTY) {
-    return module === MODULES.INTER_ATTENDANCE || module === MODULES.BS_ATTENDANCE;
-  }
-  if (role === ROLES.FACULTY || role === "TEACHER") {
-    return module === MODULES.BS_ATTENDANCE || module === MODULES.INTER_ATTENDANCE;
-  }
-  return false;
+export function collegePermsSettingKey(collegeId: string) {
+  return `COLLEGE_ROLE_PERMS_${collegeId}`;
 }
 
-// ─── Server-side permission checker ──────────────────────────────────────────
-import { prisma } from "@/lib/prisma";
+export function collegeCustomRolesSettingKey(collegeId?: string | null) {
+  return collegeId ? `COLLEGE_CUSTOM_ROLES_${collegeId}` : "GLOBAL_CUSTOM_ROLES";
+}
+
+export async function getCollegeRoleOverrides(
+  collegeId?: string | null
+): Promise<Record<string, Record<string, boolean>>> {
+  if (!collegeId) return {};
+  try {
+    const rec = await prisma.systemSetting.findUnique({
+      where: { key: collegePermsSettingKey(collegeId) },
+    });
+    if (!rec?.value) return {};
+    const parsed = JSON.parse(rec.value);
+    return parsed && typeof parsed === "object"
+      ? (parsed as Record<string, Record<string, boolean>>)
+      : {};
+  } catch {
+    return {};
+  }
+}
 
 /**
- * Check if a role has a specific permission.
- * CHTE_ADMIN, SUPER_ADMIN, COLLEGE_ADMIN, and PRINCIPAL have full authority over college modules.
- * BS_CONTROLLER has full authority over all BS academic and exam modules.
+ * Resolves whether a role has permission for (module, action).
+ * Resolution order:
+ * 1. SUPER_ADMIN, CHTE_ADMIN, COLLEGE_ADMIN -> always true
+ * 2. Per-College Role Override (saved by College Admin in Role Permissions Matrix)
+ * 3. Global RolePermission row in database (saved by CHTE / central admin)
+ * 4. Institutional Role Defaults (Principal, Vice Principal, Controller, BS Coordinator, Accounts Officer, Superintendent, EB Branch, Faculty)
  */
 export async function checkPermission(
   role: string,
   module: ModuleKey,
-  action: ActionKey
+  action: ActionKey,
+  collegeId?: string | null
 ): Promise<boolean> {
-  if (
-    role === ROLES.SUPER_ADMIN || 
-    role === ROLES.CHTE_ADMIN || 
-    role === ROLES.COLLEGE_ADMIN
-  ) {
+  if (FULL_GOVERNANCE_ROLES.has(role)) {
     return true;
   }
 
   try {
+    const key = `${module}.${action}`;
+
+    // 1. Check college-scoped overrides first
+    if (collegeId) {
+      const collegeOverrides = await getCollegeRoleOverrides(collegeId);
+      const roleMap = collegeOverrides[role];
+      if (roleMap && typeof roleMap[key] === "boolean") {
+        return roleMap[key];
+      }
+    }
+
+    // 2. Check global DB RolePermission table
     const rp = await prisma.rolePermission.findFirst({
       where: {
         role,
@@ -141,40 +86,25 @@ export async function checkPermission(
       return rp.isGranted;
     }
 
-    // Default fallbacks if no explicit permission record is found in DB
-    if (role === ROLES.PRINCIPAL) {
-      return true;
-    }
-
-    if (role === ROLES.BS_CONTROLLER && module.startsWith("BS.")) {
-      return true;
-    }
-
-    if (hasDefaultFacultyAttendancePermission(role, module, action)) {
-      return true;
-    }
-
-    return false;
+    // 3. Fallback to institutional role defaults
+    const defaults = buildDefaultMatrixForRole(role);
+    return defaults[key] === true;
   } catch {
     return false;
   }
 }
 
 /**
- * Get the full permission map for a role.
- * Returns: { "MODULE.ACTION": boolean }
+ * Full `{ "MODULE.ACTION": boolean }` permission map for a user's role & college.
  */
 export async function getPermissionsForRole(
-  role: string
+  role: string,
+  collegeId?: string | null
 ): Promise<Record<string, boolean>> {
-  if (
-    role === ROLES.SUPER_ADMIN || 
-    role === ROLES.CHTE_ADMIN || 
-    role === ROLES.COLLEGE_ADMIN
-  ) {
+  if (FULL_GOVERNANCE_ROLES.has(role)) {
     const all: Record<string, boolean> = {};
     for (const mod of Object.values(MODULES)) {
-      for (const act of Object.values(ACTIONS)) {
+      for (const act of ALL_ACTION_KEYS) {
         all[`${mod}.${act}`] = true;
       }
     }
@@ -182,29 +112,25 @@ export async function getPermissionsForRole(
   }
 
   try {
+    const defaults = buildDefaultMatrixForRole(role);
     const rps = await prisma.rolePermission.findMany({
       where: { role },
       include: { permission: true },
     });
 
-    const map: Record<string, boolean> = {};
+    const map: Record<string, boolean> = { ...defaults };
+
     for (const rp of rps) {
       map[`${rp.permission.module}.${rp.permission.action}`] = rp.isGranted;
     }
 
-    // Fill in defaults if not explicitly configured in DB
-    for (const mod of Object.values(MODULES)) {
-      for (const act of Object.values(ACTIONS)) {
-        const key = `${mod}.${act}`;
-        if (map[key] === undefined) {
-          if (role === ROLES.PRINCIPAL) {
-            map[key] = true;
-          } else if (role === ROLES.BS_CONTROLLER && mod.startsWith("BS.")) {
-            map[key] = true;
-          } else if (hasDefaultFacultyAttendancePermission(role, mod, act)) {
-            map[key] = true;
-          } else {
-            map[key] = false;
+    if (collegeId) {
+      const collegeOverrides = await getCollegeRoleOverrides(collegeId);
+      const roleOverride = collegeOverrides[role];
+      if (roleOverride && typeof roleOverride === "object") {
+        for (const [k, v] of Object.entries(roleOverride)) {
+          if (typeof v === "boolean") {
+            map[k] = v;
           }
         }
       }
@@ -212,6 +138,6 @@ export async function getPermissionsForRole(
 
     return map;
   } catch {
-    return {};
+    return buildDefaultMatrixForRole(role);
   }
 }

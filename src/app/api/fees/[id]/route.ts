@@ -11,7 +11,10 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     
     const role = (session.user as any).role;
-    const canEdit = await checkPermission(role, MODULES.BS_FEES, ACTIONS.EDIT);
+    const collegeId = ((session.user as any).collegeId as string | null) ?? null;
+    const canEdit =
+      (await checkPermission(role, MODULES.BS_FEES, ACTIONS.EDIT, collegeId)) ||
+      (await checkPermission(role, MODULES.INTER_FEES, ACTIONS.EDIT, collegeId));
     if (!canEdit) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const { status } = await request.json();
@@ -39,7 +42,10 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
     if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     
     const role = (session.user as any).role;
-    const canDelete = await checkPermission(role, MODULES.BS_FEES, ACTIONS.DELETE);
+    const collegeId = ((session.user as any).collegeId as string | null) ?? null;
+    const canDelete =
+      (await checkPermission(role, MODULES.BS_FEES, ACTIONS.DELETE, collegeId)) ||
+      (await checkPermission(role, MODULES.INTER_FEES, ACTIONS.DELETE, collegeId));
     if (!canDelete) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     // Financial Records -> Soft Delete Matrix implemented here

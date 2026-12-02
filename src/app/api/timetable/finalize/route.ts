@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
+import { checkPermission, MODULES, ACTIONS } from "@/lib/permissions";
 
 /**
  * POST /api/timetable/finalize
@@ -15,11 +16,16 @@ import { authOptions } from "@/lib/auth";
 export async function POST(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
-    if (
-      !session ||
-      !["SUPER_ADMIN", "BS_CONTROLLER", "PRINCIPAL"].includes((session.user as any)?.role)
-    )
+    const role = (session?.user as any)?.role as string | undefined;
+    const collegeId = ((session?.user as any)?.collegeId as string | null) ?? null;
+    if (!session || !role)
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const allowed =
+      (await checkPermission(role, MODULES.BS_TIMETABLE, ACTIONS.LOCK, collegeId)) ||
+      (await checkPermission(role, MODULES.BS_TIMETABLE, ACTIONS.APPROVE, collegeId)) ||
+      (await checkPermission(role, MODULES.BS_TIMETABLE, ACTIONS.EDIT, collegeId));
+    if (!allowed)
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const { session: sess, programId, semester } = await req.json();
 

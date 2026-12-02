@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
+import { checkPermission, MODULES, ACTIONS } from "@/lib/permissions";
 
 // GET: fetch duties filtered by datesheetId, programId, session, semester, examType
 export async function GET(req: NextRequest) {
@@ -59,11 +60,15 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
-    if (
-      !session ||
-      !["SUPER_ADMIN", "BS_CONTROLLER", "PRINCIPAL"].includes((session.user as any)?.role)
-    )
+    const role = (session?.user as any)?.role as string | undefined;
+    const collegeId = ((session?.user as any)?.collegeId as string | null) ?? null;
+    if (!session || !role)
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const allowed =
+      (await checkPermission(role, MODULES.BS_EXAMS, ACTIONS.ADD, collegeId)) ||
+      (await checkPermission(role, MODULES.BS_EXAMS, ACTIONS.EDIT, collegeId));
+    if (!allowed)
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const { id, datesheetId, facultyId, dutyType, isMandatory, room, shiftTime, notes, isOverride } =
       await req.json();
@@ -129,11 +134,12 @@ export async function POST(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
-    if (
-      !session ||
-      !["SUPER_ADMIN", "BS_CONTROLLER", "PRINCIPAL"].includes((session.user as any)?.role)
-    )
+    const role = (session?.user as any)?.role as string | undefined;
+    const collegeId = ((session?.user as any)?.collegeId as string | null) ?? null;
+    if (!session || !role)
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!(await checkPermission(role, MODULES.BS_EXAMS, ACTIONS.DELETE, collegeId)))
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const { id } = await req.json();
     if (!id) return NextResponse.json({ error: "id required" }, { status: 400 });

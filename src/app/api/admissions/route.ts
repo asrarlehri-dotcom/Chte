@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { sanitizeCNIC, sanitizeContact, parseDateSafe } from "@/lib/admissionParser";
+import { checkPermission, MODULES, ACTIONS } from "@/lib/permissions";
 
 export async function POST(request: Request) {
   try {
@@ -294,18 +295,22 @@ export async function GET(request: Request) {
 export async function DELETE(request: Request) {
   try {
     const session = await getServerSession(authOptions);
-    const userRole = (session?.user as any)?.role;
-    if (!session || !["CHTE_ADMIN", "COLLEGE_ADMIN", "SUPER_ADMIN", "ADMIN", "BS_CONTROLLER", "INTER_FACULTY", "PRINCIPAL"].includes(userRole)) {
+    const userRole = (session?.user as any)?.role as string | undefined;
+    const sessionCollegeId = ((session?.user as any)?.collegeId as string | null) ?? null;
+    if (!session || !userRole) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     const { searchParams } = new URL(request.url);
     const educationLevel = searchParams.get("educationLevel") || "BS";
+    const adModule = educationLevel === "INTERMEDIATE" ? MODULES.INTER_ADMISSIONS : MODULES.BS_ADMISSIONS;
+    if (!(await checkPermission(userRole, adModule, ACTIONS.DELETE, sessionCollegeId))) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
     const body = await request.json().catch(() => ({}));
     const ids: string[] = Array.isArray(body.ids) ? body.ids : [];
     const deleteAll = body.all === true || searchParams.get("all") === "true";
 
-    const sessionCollegeId = (session.user as any)?.collegeId;
     let targetCollegeId: string | null = null;
     if (sessionCollegeId && userRole !== "CHTE_ADMIN" && userRole !== "SUPER_ADMIN") {
       targetCollegeId = sessionCollegeId;

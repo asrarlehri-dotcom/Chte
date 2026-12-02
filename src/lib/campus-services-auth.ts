@@ -17,9 +17,6 @@ const MANAGER_ROLES = new Set([
   "CHTE_ADMIN",
   "SUPER_ADMIN",
   "COLLEGE_ADMIN",
-  "ADMIN",
-  "PRINCIPAL",
-  "BS_CONTROLLER",
 ]);
 
 export async function resolveCampusServiceAccess(
@@ -43,11 +40,12 @@ export async function resolveCampusServiceAccess(
   const user = session.user as CampusServiceUser;
   const role = user.role || "GUEST";
   const isCentral = CENTRAL_ROLES.has(role);
-  const canManage = MANAGER_ROLES.has(role) || (await checkPermission(role, module, ACTIONS.EDIT));
+  const canManage =
+    MANAGER_ROLES.has(role) ||
+    (await checkPermission(role, module, ACTIONS.EDIT, user.collegeId ?? null));
   const allowed =
     MANAGER_ROLES.has(role) ||
-    (action === ACTIONS.VIEW && (role === "FACULTY" || role === "BS_FACULTY" || role === "INTER_FACULTY")) ||
-    (await checkPermission(role, module, action));
+    (await checkPermission(role, module, action, user.collegeId ?? null));
 
   if (!allowed) {
     return {

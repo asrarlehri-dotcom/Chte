@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
+import { checkPermission, MODULES, ACTIONS } from "@/lib/permissions";
 
 /** PATCH /api/datesheet/[id] — edit a datesheet entry */
 export async function PATCH(
@@ -11,13 +12,12 @@ export async function PATCH(
   try {
     const { id } = await params;
     const session = await getServerSession(authOptions);
-    if (
-      !session ||
-      !["SUPER_ADMIN", "BS_CONTROLLER", "PRINCIPAL"].includes(
-        (session.user as any)?.role
-      )
-    )
+    const role = (session?.user as any)?.role as string | undefined;
+    const collegeId = ((session?.user as any)?.collegeId as string | null) ?? null;
+    if (!session || !role)
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!(await checkPermission(role, MODULES.BS_EXAMS, ACTIONS.EDIT, collegeId)))
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const body = await req.json();
     const {
@@ -80,11 +80,12 @@ export async function DELETE(
   try {
     const { id } = await params;
     const session = await getServerSession(authOptions);
-    if (
-      !session ||
-      !["SUPER_ADMIN", "BS_CONTROLLER"].includes((session.user as any)?.role)
-    )
+    const role = (session?.user as any)?.role as string | undefined;
+    const collegeId = ((session?.user as any)?.collegeId as string | null) ?? null;
+    if (!session || !role)
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!(await checkPermission(role, MODULES.BS_EXAMS, ACTIONS.DELETE, collegeId)))
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const entry = await prisma.datesheet.findUnique({ where: { id } });
     if (!entry) return NextResponse.json({ error: "Not found" }, { status: 404 });

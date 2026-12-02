@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useSession } from "next-auth/react";
 import { usePermissions } from "@/lib/usePermissions";
-import { MODULES, ACTIONS } from "@/lib/permissions";
+import { MODULES, ACTIONS } from "@/lib/permissions-constants";
 import {
   GraduationCap,
   Download,

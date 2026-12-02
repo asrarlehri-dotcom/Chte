@@ -2,17 +2,19 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
-
-const ALLOWED_ROLES = ["CHTE_ADMIN", "COLLEGE_ADMIN", "SUPER_ADMIN", "ADMIN", "BS_CONTROLLER", "PRINCIPAL", "HOD"];
+import { checkPermission, MODULES, ACTIONS } from "@/lib/permissions";
 
 export async function GET(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
-    const sessionRole = (session?.user as any)?.role;
-    const sessionCollegeId = (session?.user as any)?.collegeId;
+    const sessionRole = (session?.user as any)?.role as string | undefined;
+    const sessionCollegeId = ((session?.user as any)?.collegeId as string | null) ?? null;
 
-    if (!session || !ALLOWED_ROLES.includes(sessionRole)) {
+    if (!session || !sessionRole) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (!(await checkPermission(sessionRole, MODULES.CAMPUS_FACULTY, ACTIONS.VIEW, sessionCollegeId))) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const { searchParams } = new URL(req.url);
@@ -48,11 +50,17 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
-    const sessionRole = (session?.user as any)?.role;
-    const sessionCollegeId = (session?.user as any)?.collegeId;
+    const sessionRole = (session?.user as any)?.role as string | undefined;
+    const sessionCollegeId = ((session?.user as any)?.collegeId as string | null) ?? null;
 
-    if (!session || !ALLOWED_ROLES.includes(sessionRole)) {
+    if (!session || !sessionRole) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    const allowed =
+      (await checkPermission(sessionRole, MODULES.CAMPUS_FACULTY, ACTIONS.EDIT, sessionCollegeId)) ||
+      (await checkPermission(sessionRole, MODULES.CAMPUS_FACULTY, ACTIONS.ADD, sessionCollegeId));
+    if (!allowed) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const body = await req.json();

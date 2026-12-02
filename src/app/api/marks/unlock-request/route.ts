@@ -116,10 +116,18 @@ export async function POST(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
-    const userRole = (session?.user as any)?.role || "";
-    const isAdmin = ["CHTE_ADMIN", "COLLEGE_ADMIN", "SUPER_ADMIN", "ADMIN", "BS_CONTROLLER", "PRINCIPAL", "HOD"].includes(userRole);
-    if (!session || !isAdmin) {
-      return NextResponse.json({ error: "Unauthorized: Admin privileges required" }, { status: 403 });
+    const userRole = ((session?.user as any)?.role as string) || "";
+    const sessionCollegeId = ((session?.user as any)?.collegeId as string | null) ?? null;
+    if (!session || !userRole) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    const { checkPermission, MODULES, ACTIONS } = await import("@/lib/permissions");
+    const isAdmin =
+      (await checkPermission(userRole, MODULES.BS_MARKS, ACTIONS.APPROVE, sessionCollegeId)) ||
+      (await checkPermission(userRole, MODULES.BS_RESULTS, ACTIONS.APPROVE, sessionCollegeId)) ||
+      (await checkPermission(userRole, MODULES.BS_MARKS, ACTIONS.LOCK, sessionCollegeId));
+    if (!isAdmin) {
+      return NextResponse.json({ error: "Forbidden: Result unlock approval permission required" }, { status: 403 });
     }
 
     const { courseId, action, adminNotes } = await req.json(); // action: "APPROVE" | "REJECT"

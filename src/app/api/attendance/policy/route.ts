@@ -6,6 +6,7 @@ import {
   getCollegeAttendancePolicy,
   saveCollegeAttendancePolicy,
 } from "@/lib/attendance-policy-server";
+import { checkPermission, MODULES, ACTIONS } from "@/lib/permissions";
 
 interface SessionUserMeta {
   id?: string;
@@ -42,9 +43,15 @@ export async function POST(request: Request) {
   try {
     const session = await getServerSession(authOptions);
     const user = session?.user as SessionUserMeta | undefined;
-    const allowedRoles = ["CHTE_ADMIN", "COLLEGE_ADMIN", "SUPER_ADMIN", "ADMIN", "PRINCIPAL", "BS_CONTROLLER"];
-    if (!session || !user?.role || !allowedRoles.includes(user.role)) {
+    if (!session || !user?.role) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    const canConfigure =
+      (await checkPermission(user.role, MODULES.BS_ATTENDANCE, ACTIONS.APPROVE, user.collegeId ?? null)) ||
+      (await checkPermission(user.role, MODULES.BS_ATTENDANCE, ACTIONS.EDIT, user.collegeId ?? null)) ||
+      (await checkPermission(user.role, MODULES.ADMIN_SETTINGS, ACTIONS.EDIT, user.collegeId ?? null));
+    if (!canConfigure) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const body = (await request.json()) as Record<string, unknown>;

@@ -2,8 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
-
-const ALLOWED_PROGRAM_ROLES = ["CHTE_ADMIN", "COLLEGE_ADMIN", "SUPER_ADMIN", "ADMIN", "BS_CONTROLLER", "PRINCIPAL"];
+import { checkPermission, MODULES, ACTIONS } from "@/lib/permissions";
 
 export async function GET(request: Request) {
   try {
@@ -53,11 +52,14 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const session = await getServerSession(authOptions);
-    const sessionRole = (session?.user as any)?.role;
-    const sessionCollegeId = (session?.user as any)?.collegeId;
+    const sessionRole = (session?.user as any)?.role as string | undefined;
+    const sessionCollegeId = ((session?.user as any)?.collegeId as string | null) ?? null;
 
-    if (!session || !ALLOWED_PROGRAM_ROLES.includes(sessionRole)) {
+    if (!session || !sessionRole) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (!(await checkPermission(sessionRole, MODULES.BS_ACADEMIC_SETUP, ACTIONS.ADD, sessionCollegeId))) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const body = await request.json();
@@ -89,11 +91,14 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   try {
     const session = await getServerSession(authOptions);
-    const sessionRole = (session?.user as any)?.role;
-    const sessionCollegeId = (session?.user as any)?.collegeId;
+    const sessionRole = (session?.user as any)?.role as string | undefined;
+    const sessionCollegeId = ((session?.user as any)?.collegeId as string | null) ?? null;
 
-    if (!session || !ALLOWED_PROGRAM_ROLES.includes(sessionRole)) {
+    if (!session || !sessionRole) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (!(await checkPermission(sessionRole, MODULES.BS_ACADEMIC_SETUP, ACTIONS.EDIT, sessionCollegeId))) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const { id, name, code, educationLevel, departmentId, isActive } = await request.json();
@@ -135,11 +140,14 @@ export async function PATCH(request: Request) {
 export async function DELETE(request: Request) {
   try {
     const session = await getServerSession(authOptions);
-    const sessionRole = (session?.user as any)?.role;
-    const sessionCollegeId = (session?.user as any)?.collegeId;
+    const sessionRole = (session?.user as any)?.role as string | undefined;
+    const sessionCollegeId = ((session?.user as any)?.collegeId as string | null) ?? null;
 
-    if (!session || !ALLOWED_PROGRAM_ROLES.includes(sessionRole)) {
+    if (!session || !sessionRole) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (!(await checkPermission(sessionRole, MODULES.BS_ACADEMIC_SETUP, ACTIONS.DELETE, sessionCollegeId))) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const url = new URL(request.url);

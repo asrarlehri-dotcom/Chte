@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { generateRollNumber } from "@/app/shared-actions";
+import { checkPermission, MODULES, ACTIONS } from "@/lib/permissions";
 
 async function autoRegisterStudent(admissionId: string) {
   return await prisma.$transaction(async (tx) => {
@@ -179,8 +180,22 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
   try {
     const { id } = await params;
     const session = await getServerSession(authOptions);
-    if (!session || !["CHTE_ADMIN", "COLLEGE_ADMIN", "SUPER_ADMIN", "ADMIN", "BS_CONTROLLER", "INTER_FACULTY", "PRINCIPAL"].includes((session.user as any).role)) {
+    const userRole = (session?.user as any)?.role as string | undefined;
+    const sessionCollegeId = ((session?.user as any)?.collegeId as string | null) ?? null;
+    if (!session || !userRole) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const existing = await prisma.admission.findUnique({ where: { id }, select: { educationLevel: true } });
+    if (!existing) {
+      return NextResponse.json({ error: "Admission not found" }, { status: 404 });
+    }
+    const adModule = existing.educationLevel === "INTERMEDIATE" ? MODULES.INTER_ADMISSIONS : MODULES.BS_ADMISSIONS;
+    const allowed =
+      (await checkPermission(userRole, adModule, ACTIONS.APPROVE, sessionCollegeId)) ||
+      (await checkPermission(userRole, adModule, ACTIONS.EDIT, sessionCollegeId));
+    if (!allowed) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const { status } = await request.json();
@@ -210,8 +225,22 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   try {
     const { id } = await params;
     const session = await getServerSession(authOptions);
-    if (!session || !["CHTE_ADMIN", "COLLEGE_ADMIN", "SUPER_ADMIN", "ADMIN", "BS_CONTROLLER", "INTER_FACULTY", "PRINCIPAL"].includes((session.user as any).role)) {
+    const userRole = (session?.user as any)?.role as string | undefined;
+    const sessionCollegeId = ((session?.user as any)?.collegeId as string | null) ?? null;
+    if (!session || !userRole) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const existing = await prisma.admission.findUnique({ where: { id }, select: { educationLevel: true } });
+    if (!existing) {
+      return NextResponse.json({ error: "Admission not found" }, { status: 404 });
+    }
+    const adModule = existing.educationLevel === "INTERMEDIATE" ? MODULES.INTER_ADMISSIONS : MODULES.BS_ADMISSIONS;
+    const allowed =
+      (await checkPermission(userRole, adModule, ACTIONS.EDIT, sessionCollegeId)) ||
+      (await checkPermission(userRole, adModule, ACTIONS.APPROVE, sessionCollegeId));
+    if (!allowed) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const body = await request.json();
@@ -347,8 +376,9 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
   try {
     const { id } = await params;
     const session = await getServerSession(authOptions);
-    const userRole = (session?.user as any)?.role;
-    if (!session || !["CHTE_ADMIN", "COLLEGE_ADMIN", "SUPER_ADMIN", "ADMIN", "BS_CONTROLLER", "INTER_FACULTY", "PRINCIPAL"].includes(userRole)) {
+    const userRole = (session?.user as any)?.role as string | undefined;
+    const sessionCollegeId = ((session?.user as any)?.collegeId as string | null) ?? null;
+    if (!session || !userRole) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -359,8 +389,12 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
       return NextResponse.json({ error: "Admission not found" }, { status: 404 });
     }
 
+    const adModule = admission.educationLevel === "INTERMEDIATE" ? MODULES.INTER_ADMISSIONS : MODULES.BS_ADMISSIONS;
+    if (!(await checkPermission(userRole, adModule, ACTIONS.DELETE, sessionCollegeId))) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
     // Verify college scope for college-level users
-    const sessionCollegeId = (session.user as any)?.collegeId;
     if (sessionCollegeId && userRole !== "CHTE_ADMIN" && userRole !== "SUPER_ADMIN") {
       if (admission.collegeId && admission.collegeId !== sessionCollegeId) {
         return NextResponse.json({ error: "Unauthorized: You can only delete admissions belonging to your college." }, { status: 403 });

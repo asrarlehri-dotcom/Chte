@@ -14,7 +14,8 @@ export async function GET(
     if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     
     const role = (session.user as any).role;
-    const canView = await checkPermission(role, MODULES.ADMIN_EXPENSES, ACTIONS.VIEW);
+    const collegeId = (session.user as any)?.collegeId ?? null;
+    const canView = await checkPermission(role, MODULES.ADMIN_EXPENSES, ACTIONS.VIEW, collegeId);
     if (!canView) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const expense = await prisma.expense.findUnique({
@@ -39,7 +40,8 @@ export async function PUT(
     if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     
     const role = (session.user as any).role;
-    const canEdit = await checkPermission(role, MODULES.ADMIN_EXPENSES, ACTIONS.EDIT);
+    const collegeId = (session.user as any)?.collegeId ?? null;
+    const canEdit = await checkPermission(role, MODULES.ADMIN_EXPENSES, ACTIONS.EDIT, collegeId);
     if (!canEdit) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const body = await request.json();
@@ -78,7 +80,8 @@ export async function DELETE(
     if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     
     const role = (session.user as any).role;
-    const canDelete = await checkPermission(role, MODULES.ADMIN_EXPENSES, ACTIONS.DELETE);
+    const collegeId = (session.user as any)?.collegeId ?? null;
+    const canDelete = await checkPermission(role, MODULES.ADMIN_EXPENSES, ACTIONS.DELETE, collegeId);
     if (!canDelete) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     // Financial Records -> Soft Delete

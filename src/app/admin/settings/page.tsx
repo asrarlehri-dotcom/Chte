@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { useSession } from "next-auth/react";
 import { ShieldAlert, Search, Check, X, ShieldCheck, Filter, Sliders, ExternalLink } from "lucide-react";
-import { MODULES, ACTIONS, ROLES } from "@/lib/permissions";
+import { MODULES, ACTIONS, ROLES } from "@/lib/permissions-constants";
 import HomepageSettingsTab from "@/components/admin/HomepageSettingsTab";
 import CollegePortalSettingsTab from "@/components/admin/CollegePortalSettingsTab";
 import SettingsCorelMenuBar, { SettingsTabId } from "@/components/admin/SettingsCorelMenuBar";
